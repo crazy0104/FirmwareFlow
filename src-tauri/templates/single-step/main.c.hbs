@@ -1,0 +1,436 @@
+#include "tool_firmware_editor_api.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#include <direct.h>
+#define MAKE_DIRECTORY _mkdir
+#else
+#include <sys/stat.h>
+#include <sys/types.h>
+#define MAKE_DIRECTORY(path) mkdir((path), 0777)
+#endif
+
+#define {{macro_prefix}}_ERROR_BUFFER_SIZE 512U
+#define {{macro_prefix}}_MAX_VARIABLES 32U
+
+#ifndef TOOL_FIRMWARE_EDITOR_GENERATED_PROJECT_VERSION
+#define TOOL_FIRMWARE_EDITOR_GENERATED_PROJECT_VERSION "unknown"
+#endif
+
+typedef struct {{function_prefix}}_variable_type {
+  const char *name;
+  const char *value;
+} {{function_prefix}}_variable_type;
+
+typedef struct {{function_prefix}}_options_type {
+  {{function_prefix}}_variable_type variables[{{macro_prefix}}_MAX_VARIABLES];
+  size_t variable_count;
+  bool debug;
+} {{function_prefix}}_options_type;
+
+static const char *{{function_prefix}}_last_path_separator(const char *i_path);
+static bool {{function_prefix}}_create_parent_directories(const char *i_path);
+static bool {{function_prefix}}_copy_file(const char *i_source,
+                                        const char *i_destination,
+                                        char *o_error,
+                                        size_t i_error_size);
+static bool {{function_prefix}}_file_exists(const char *i_path);
+static void {{function_prefix}}_print_usage(const char *i_program);
+static void {{function_prefix}}_print_version(void);
+static bool {{function_prefix}}_parse_args(int i_argc, char **i_argv,
+                                        {{function_prefix}}_options_type *o_options,
+                                        char *o_error, size_t i_error_size);
+static bool {{function_prefix}}_resolve_value(const {{function_prefix}}_options_type *i_options,
+                                           const char *i_raw, const char **o_value,
+                                           char *o_error, size_t i_error_size);
+static bool {{function_prefix}}_resolve_input(const {{function_prefix}}_options_type *i_options,
+                                           const char *i_raw, const char *i_previous_output,
+                                           const char **o_value, char *o_error,
+                                           size_t i_error_size);
+static bool {{function_prefix}}_prepare_output(const {{function_prefix}}_options_type *i_options,
+                                            const char *i_raw_output,
+                                            const char *i_default_name,
+                                            const char **o_output,
+                                            char **o_owned_output,
+                                            char *o_error,
+                                            size_t i_error_size);
+static bool {{function_prefix}}_parse_u8(const char *i_text, uint8_t *o_value,
+                                      char *o_error, size_t i_error_size);
+static int {{function_prefix}}_run_step(bool i_debug, const char *i_name, int i_status,
+                                     const char *i_output, const char *i_error);
+static bool {{function_prefix}}_set_previous_output(char **io_previous_output,
+                                                 const char *i_output,
+                                                 char *o_error,
+                                                 size_t i_error_size);
+static void {{function_prefix}}_print_variable(const char *i_name,
+                                            const {{function_prefix}}_options_type *i_options);
+static int {{function_prefix}}_run_workflow(const {{function_prefix}}_options_type *i_options);
+
+static bool {{function_prefix}}_is_help_argument(const char *i_argument) {
+  return (strcmp(i_argument, "--help") == 0) || (strcmp(i_argument, "-h") == 0) ||
+         (strcmp(i_argument, "-help") == 0);
+}
+
+static bool {{function_prefix}}_is_version_argument(const char *i_argument) {
+  return (strcmp(i_argument, "-v") == 0) || (strcmp(i_argument, "-V") == 0);
+}
+
+static void {{function_prefix}}_print_usage(const char *i_program) {
+  (void)fprintf(stdout,
+                "Usage:\n"
+                "  %s [-v|-V] [--debug] [--set NAME VALUE]...\n"
+{{{usage_section}}}\
+                ,
+                i_program);
+}
+
+static void {{function_prefix}}_print_version(void) {
+  (void)fprintf(stdout, "{{target_name}} %s\n", TOOL_FIRMWARE_EDITOR_GENERATED_PROJECT_VERSION);
+  (void)fprintf(stdout, "tool-firmware-editor core %s\n", tool_firmware_editor_version());
+}
+
+static bool {{function_prefix}}_file_exists(const char *i_path) {
+  FILE *file = fopen(i_path, "rb");
+
+  if (file == NULL) {
+    return false;
+  }
+
+  (void)fclose(file);
+  return true;
+}
+
+static const char *{{function_prefix}}_last_path_separator(const char *i_path) {
+  const char *slash = strrchr(i_path, '/');
+  const char *backslash = strrchr(i_path, '\\');
+
+  if (slash == NULL) {
+    return backslash;
+  }
+  if (backslash == NULL) {
+    return slash;
+  }
+
+  return (slash > backslash) ? slash : backslash;
+}
+
+static bool {{function_prefix}}_create_parent_directories(const char *i_path) {
+  const char *separator = {{function_prefix}}_last_path_separator(i_path);
+  char *directory = NULL;
+  size_t length = 0U;
+  size_t index = 0U;
+
+  if (separator == NULL) {
+    return true;
+  }
+
+  length = (size_t)(separator - i_path);
+  if (length == 0U) {
+    return true;
+  }
+
+  directory = (char *)malloc(length + 1U);
+  if (directory == NULL) {
+    return false;
+  }
+
+  memcpy(directory, i_path, length);
+  directory[length] = '\0';
+
+  for (index = 0U; index < length; ++index) {
+    if ((directory[index] == '/') || (directory[index] == '\\')) {
+      char saved = directory[index];
+
+      if ((index == 0U) || ((index == 2U) && (directory[1] == ':'))) {
+        continue;
+      }
+
+      directory[index] = '\0';
+      if (directory[0] != '\0') {
+        (void)MAKE_DIRECTORY(directory);
+      }
+      directory[index] = saved;
+    }
+  }
+
+  (void)MAKE_DIRECTORY(directory);
+  free(directory);
+  return true;
+}
+
+static bool {{function_prefix}}_copy_file(const char *i_source,
+                                        const char *i_destination,
+                                        char *o_error,
+                                        size_t i_error_size) {
+  FILE *input = NULL;
+  FILE *output = NULL;
+  unsigned char buffer[4096];
+  size_t read_size = 0U;
+
+  if (!{{function_prefix}}_create_parent_directories(i_destination)) {
+    (void)snprintf(o_error, i_error_size, "Failed to create output directory: %s", i_destination);
+    return false;
+  }
+
+  input = fopen(i_source, "rb");
+  if (input == NULL) {
+    (void)snprintf(o_error, i_error_size, "Failed to open input file: %s", i_source);
+    return false;
+  }
+
+  output = fopen(i_destination, "wb");
+  if (output == NULL) {
+    (void)fclose(input);
+    (void)snprintf(o_error, i_error_size, "Failed to open output file: %s", i_destination);
+    return false;
+  }
+
+  while ((read_size = fread(buffer, 1U, sizeof(buffer), input)) > 0U) {
+    if (fwrite(buffer, 1U, read_size, output) != read_size) {
+      (void)fclose(output);
+      (void)fclose(input);
+      (void)snprintf(o_error, i_error_size, "Failed to write output file: %s", i_destination);
+      return false;
+    }
+  }
+
+  if (ferror(input) != 0) {
+    (void)fclose(output);
+    (void)fclose(input);
+    (void)snprintf(o_error, i_error_size, "Failed to read input file: %s", i_source);
+    return false;
+  }
+
+  (void)fclose(output);
+  (void)fclose(input);
+  return true;
+}
+
+static bool {{function_prefix}}_resolve_value(const {{function_prefix}}_options_type *i_options,
+                                           const char *i_raw, const char **o_value,
+                                           char *o_error, size_t i_error_size) {
+  const char *placeholder_name = NULL;
+  size_t index = 0U;
+  size_t length = 0U;
+  char placeholder_buffer[128];
+
+  if ((i_raw == NULL) || (i_raw[0] == '\0')) {
+    *o_value = NULL;
+    return true;
+  }
+
+  for (index = 0U; index < i_options->variable_count; ++index) {
+    if (strcmp(i_options->variables[index].name, i_raw) == 0) {
+      *o_value = i_options->variables[index].value;
+      return true;
+    }
+  }
+
+  if ((i_raw[0] == '$') && (i_raw[1] == '{') && (i_raw[2] != '\0')) {
+    const size_t raw_length = strlen(i_raw);
+    if ((raw_length > 3U) && (i_raw[raw_length - 1U] == '}')) {
+      length = raw_length - 3U;
+      if (length >= sizeof(placeholder_buffer)) {
+        (void)snprintf(o_error, i_error_size, "Placeholder is too long: %s", i_raw);
+        return false;
+      }
+      memcpy(placeholder_buffer, i_raw + 2, length);
+      placeholder_buffer[length] = '\0';
+      placeholder_name = placeholder_buffer;
+    }
+  }
+
+  if (placeholder_name == NULL) {
+    *o_value = i_raw;
+    return true;
+  }
+
+  for (index = 0U; index < i_options->variable_count; ++index) {
+    if (strcmp(i_options->variables[index].name, placeholder_name) == 0) {
+      *o_value = i_options->variables[index].value;
+      return true;
+    }
+  }
+
+  (void)snprintf(o_error, i_error_size, "Missing variable: %s", placeholder_name);
+  return false;
+}
+
+static bool {{function_prefix}}_resolve_input(const {{function_prefix}}_options_type *i_options,
+                                           const char *i_raw, const char *i_previous_output,
+                                           const char **o_value, char *o_error,
+                                           size_t i_error_size) {
+  if ((i_raw == NULL) || (i_raw[0] == '\0')) {
+    if (i_previous_output == NULL) {
+      (void)snprintf(o_error, i_error_size, "Step requires input but no previous output is available.");
+      return false;
+    }
+    *o_value = i_previous_output;
+    return true;
+  }
+
+  return {{function_prefix}}_resolve_value(i_options, i_raw, o_value, o_error, i_error_size);
+}
+
+static bool {{function_prefix}}_prepare_output(const {{function_prefix}}_options_type *i_options,
+                                            const char *i_raw_output,
+                                            const char *i_default_name,
+                                            const char **o_output,
+                                            char **o_owned_output,
+                                            char *o_error,
+                                            size_t i_error_size) {
+  if ((i_raw_output == NULL) || (i_raw_output[0] == '\0')) {
+    *o_owned_output = (char *)malloc(strlen(i_default_name) + 1U);
+    if (*o_owned_output == NULL) {
+      (void)snprintf(o_error, i_error_size, "Failed to allocate output path.");
+      return false;
+    }
+    memcpy(*o_owned_output, i_default_name, strlen(i_default_name) + 1U);
+    *o_output = *o_owned_output;
+  } else if (!{{function_prefix}}_resolve_value(i_options, i_raw_output, o_output, o_error, i_error_size)) {
+    return false;
+  }
+
+  if (!{{function_prefix}}_create_parent_directories(*o_output)) {
+    (void)snprintf(o_error, i_error_size, "Failed to create output directory: %s", *o_output);
+    return false;
+  }
+
+  return true;
+}
+
+static bool {{function_prefix}}_parse_u8(const char *i_text, uint8_t *o_value,
+                                      char *o_error, size_t i_error_size) {
+  char *end = NULL;
+  unsigned long value = strtoul(i_text, &end, 0);
+
+  if ((end == i_text) || (*end != '\0') || (value > 0xFFUL)) {
+    (void)snprintf(o_error, i_error_size, "Invalid byte value: %s", i_text);
+    return false;
+  }
+
+  *o_value = (uint8_t)value;
+  return true;
+}
+
+static int {{function_prefix}}_run_step(bool i_debug, const char *i_name, int i_status,
+                                     const char *i_output, const char *i_error) {
+  if (i_debug) {
+    (void)fprintf(stdout, "[STEP] %s\n", i_name);
+    if (i_status == 0) {
+      (void)fprintf(stdout, "[ OK ] %s\n", i_output);
+    } else {
+      (void)fprintf(stderr, "[FAIL] %s\n", i_error);
+    }
+  }
+
+  return i_status;
+}
+
+static bool {{function_prefix}}_set_previous_output(char **io_previous_output,
+                                                 const char *i_output,
+                                                 char *o_error,
+                                                 size_t i_error_size) {
+  char *copy = NULL;
+
+  if (i_output == NULL) {
+    return true;
+  }
+
+  copy = (char *)malloc(strlen(i_output) + 1U);
+  if (copy == NULL) {
+    (void)snprintf(o_error, i_error_size, "Failed to store previous output path.");
+    return false;
+  }
+
+  memcpy(copy, i_output, strlen(i_output) + 1U);
+  free(*io_previous_output);
+  *io_previous_output = copy;
+  return true;
+}
+
+static void {{function_prefix}}_print_variable(const char *i_name,
+                                            const {{function_prefix}}_options_type *i_options) {
+  size_t index = 0U;
+
+  for (index = 0U; index < i_options->variable_count; ++index) {
+    if (strcmp(i_options->variables[index].name, i_name) == 0) {
+      (void)fprintf(stdout, "[INFO] %s: %s\n", i_name, i_options->variables[index].value);
+      return;
+    }
+  }
+
+  (void)fprintf(stdout, "[INFO] %s: <unset>\n", i_name);
+}
+
+{{{parse_args_implementation}}}\
+static int {{function_prefix}}_run_workflow(const {{function_prefix}}_options_type *i_options) {
+  int status = 1;
+  char error[{{macro_prefix}}_ERROR_BUFFER_SIZE];
+  char *s_previous_output = NULL;
+  const char *resolved_input = NULL;
+  const char *resolved_output = NULL;
+  const char *resolved_value = NULL;
+  const char *resolved_key = NULL;
+  const char *resolved_base = NULL;
+  const char *resolved_insert = NULL;
+  const char *resolved_file1 = NULL;
+  const char *resolved_file2 = NULL;
+  char *owned_output = NULL;
+  ToolFirmwareEditorImage *current_image = NULL;
+  ToolFirmwareEditorImage *owned_image = NULL;
+  uint8_t fill_value = 0xFFU;
+
+{{{io_bootstrap_blocks}}}\
+{{{step_blocks}}}\
+  status = 0;
+
+done:
+  if (owned_image != NULL) tool_firmware_editor_image_destroy(owned_image);
+  free(owned_output);
+  free(s_previous_output);
+  return status;
+}
+
+int main(int argc, char **argv) {
+  {{function_prefix}}_options_type options;
+  char error[{{macro_prefix}}_ERROR_BUFFER_SIZE];
+  int index = 1;
+  int status = 1;
+
+  for (index = 1; index < argc; ++index) {
+    if ({{function_prefix}}_is_help_argument(argv[index])) {
+      {{function_prefix}}_print_usage(argv[0]);
+      return 0;
+    }
+    if ({{function_prefix}}_is_version_argument(argv[index])) {
+      {{function_prefix}}_print_version();
+      return 0;
+    }
+  }
+
+  error[0] = '\0';
+  if (!{{function_prefix}}_parse_args(argc, argv, &options, error, sizeof(error))) {
+    if (error[0] != '\0') {
+      (void)fprintf(stderr, "[ERROR] %s\n", error);
+    }
+    {{function_prefix}}_print_usage(argv[0]);
+    return 1;
+  }
+
+  if (options.debug) {
+{{{placeholder_debug}}}\
+  }
+
+  status = {{function_prefix}}_run_workflow(&options);
+  if (status != 0) {
+    (void)fprintf(stderr, "[ERROR] Workflow generation failed.\n");
+  }
+
+  return status;
+}

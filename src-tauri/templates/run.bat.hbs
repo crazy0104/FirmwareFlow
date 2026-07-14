@@ -1,0 +1,20 @@
+@echo off
+setlocal
+
+set "SCRIPT_DIR=%~dp0"
+set "PROJECT_EXE=%SCRIPT_DIR%build/{{target_name}}.exe"
+if not exist "%PROJECT_EXE%" set "PROJECT_EXE=%SCRIPT_DIR%{{target_name}}.exe"
+
+REM Set to --debug to print each workflow step and keep the console visible.
+set "DEBUG_ARG="
+
+{{{variable_block}}}
+if not exist "%PROJECT_EXE%" (
+    echo [ERROR] Executable not found: "%PROJECT_EXE%"
+    exit /b 1
+)
+
+"%PROJECT_EXE%" ^
+{{{command_lines}}}
+set "EXIT_CODE=%ERRORLEVEL%"
+endlocal & exit /b %EXIT_CODE%

@@ -1,0 +1,10 @@
+{
+  "generatedAt": "2026-07-13T20:57:16.5049298+08:00",
+  "cmake": "cmake version 3.26.4",
+  "ninja": "1.11.1",
+  "gcc": "gcc.exe (Rev8, Built by MSYS2 project) 15.2.0",
+  "openssl": "OpenSSL 3.6.0 1 Oct 2025 (Library: OpenSSL 3.6.0 1 Oct 2025)",
+  "fileCount": 10249,
+  "sizeBytes": 329467470.0,
+  "archiveBytes": 101633834
+}

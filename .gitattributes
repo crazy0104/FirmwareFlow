@@ -1,0 +1,4 @@
+src-tauri/toolchain/toolchain.zip filter=lfs diff=lfs merge=lfs -text
+src-tauri/toolchain/openssl/lib/libcrypto.a filter=lfs diff=lfs merge=lfs -text
+template/examples/*.bin binary
+template/examples/*.pem text eol=lf

@@ -1,0 +1,9 @@
+#ifndef TOOL_FIRMWARE_EDITOR_VERSION_H
+#define TOOL_FIRMWARE_EDITOR_VERSION_H
+
+/**
+ * @brief Project version string replaced at CMake configure time.
+ */
+#define TOOL_FIRMWARE_EDITOR_VERSION "@PROJECT_VERSION@"
+
+#endif

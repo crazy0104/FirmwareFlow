@@ -1,0 +1,30 @@
+{
+  "name": "tool-firmware-editor-desktop",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc && vite build",
+    "tauri": "tauri",
+    "tauri:dev": "tauri dev",
+    "tauri:build": "tauri build --no-bundle",
+    "tauri:bundle": "tauri build --config src-tauri/tauri.release.conf.json",
+    "release": "pwsh -ExecutionPolicy Bypass -File release.ps1"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.6.0",
+    "@xyflow/react": "^12.10.2",
+    "lucide-react": "^0.468.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.6.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^6.0.3",
+    "typescript": "^5.6.3",
+    "vite": "^8.1.4"
+  }
+}

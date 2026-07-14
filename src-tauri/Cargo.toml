@@ -1,0 +1,21 @@
+[package]
+name = "tool-firmware-editor-desktop"
+version = "1.0.0"
+description = "Visual workflow editor for tool-firmware-editor"
+authors = ["Joe.Jiang"]
+edition = "2021"
+
+[lib]
+name = "tool_firmware_editor_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.3.0", features = [] }
+
+[dependencies]
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.6.0", features = [] }
+thiserror = "1"
+handlebars = "6.2"

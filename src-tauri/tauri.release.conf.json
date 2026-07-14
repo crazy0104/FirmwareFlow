@@ -1,0 +1,11 @@
+{
+  "bundle": {
+    "resources": {
+      "../template/": "template/",
+      "toolchain/README.md": "toolchain/README.md",
+      "toolchain/manifest.json": "toolchain/manifest.json",
+      "toolchain/openssl/": "toolchain/openssl/",
+      "toolchain/toolchain.zip": "toolchain/toolchain.zip"
+    }
+  }
+}
