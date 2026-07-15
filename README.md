@@ -1,6 +1,30 @@
 # FirmwareFlow
 
+[简体中文](README_CN.md)
+
 FirmwareFlow is a Tauri desktop application for visually designing firmware packaging workflows and exporting standalone CMake projects or executables.
+
+![FirmwareFlow home](assets/imgs/01-home.png)
+
+## Visual Workflow
+
+### 1. Start from a template
+
+Create an empty project or select a built-in firmware, security, AES, or DLL workflow template. Templates include practical sample binaries and test keys so the generated project can be exercised immediately.
+
+![Select the RSA-PSS signing template](assets/imgs/02-rsa-template.png)
+
+### 2. Configure the workflow
+
+Connect processing steps on the canvas and edit the selected step in the inspector. FirmwareFlow validates inputs, outputs, links, and required parameters while you work.
+
+![Configure an RSA-PSS firmware workflow](assets/imgs/03-rsa-workflow.png)
+
+### 3. Generate the output
+
+Export a standalone CMake source project for manual compilation, or build a ready-to-run executable with the selected toolchain.
+
+![Choose source project or executable output](assets/imgs/04-generate-options.png)
 
 ## Development
 
