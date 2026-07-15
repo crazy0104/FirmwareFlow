@@ -1,6 +1,6 @@
 [package]
 name = "tool-firmware-editor-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "Visual workflow editor for tool-firmware-editor"
 authors = ["Joe.Jiang"]
 edition = "2021"
@@ -19,3 +19,6 @@ serde_json = "1"
 tauri = { version = "2.6.0", features = [] }
 thiserror = "1"
 handlebars = "6.2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "2"

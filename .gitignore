@@ -1,6 +1,7 @@
 node_modules/
 dist/
 release/
+src-tauri/updater.key
 
 src-tauri/gen/
 src-tauri/target/

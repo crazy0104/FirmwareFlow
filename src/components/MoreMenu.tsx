@@ -1,4 +1,5 @@
 import { Check, EllipsisVertical, Info, Languages, Palette, RefreshCw } from "lucide-react";
+import { check } from "@tauri-apps/plugin-updater";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n, type Locale } from "../i18n";
 
@@ -27,6 +28,7 @@ export function MoreMenu({ className, placement = "default", trigger }: MoreMenu
   const [activeTab, setActiveTab] = useState<MoreMenuTab>("language");
   const [theme, setTheme] = useState<ThemeChoice>(() => readStoredTheme());
   const [updateStatus, setUpdateStatus] = useState("No update check has been run.");
+  const [isCheckingForUpdates, setIsCheckingForUpdates] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -62,8 +64,33 @@ export function MoreMenu({ className, placement = "default", trigger }: MoreMenu
     setTheme(next);
   };
 
-  const checkForUpdates = () => {
-    setUpdateStatus("Updater integration is not configured for this build.");
+  const checkForUpdates = async () => {
+    if (isCheckingForUpdates) return;
+
+    setIsCheckingForUpdates(true);
+    setUpdateStatus("Checking for updates...");
+    try {
+      const update = await check();
+      if (!update) {
+        setUpdateStatus("You are using the latest version.");
+        return;
+      }
+
+      setUpdateStatus(`Version ${update.version} is available.`);
+      const shouldInstall = window.confirm(
+        `FirmwareFlow ${update.version} is available. Download and install it now?`,
+      );
+      if (!shouldInstall) return;
+
+      setUpdateStatus(`Downloading FirmwareFlow ${update.version}...`);
+      await update.downloadAndInstall();
+      setUpdateStatus("Update installed. The application will restart.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setUpdateStatus(`Update check failed: ${message}`);
+    } finally {
+      setIsCheckingForUpdates(false);
+    }
   };
 
   return (
@@ -160,9 +187,13 @@ export function MoreMenu({ className, placement = "default", trigger }: MoreMenu
             {activeTab === "updates" ? (
               <div className="moreMenuStack">
                 <p className="moreMenuNote">{updateStatus}</p>
-                <button className="moreMenuAction" onClick={checkForUpdates}>
+                <button
+                  className="moreMenuAction"
+                  disabled={isCheckingForUpdates}
+                  onClick={() => void checkForUpdates()}
+                >
                   <RefreshCw size={14} />
-                  <span>Check for updates</span>
+                  <span>{isCheckingForUpdates ? "Checking..." : "Check for updates"}</span>
                 </button>
               </div>
             ) : null}

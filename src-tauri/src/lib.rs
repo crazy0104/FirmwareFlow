@@ -16,6 +16,7 @@ pub use model::{
 
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             commands::choose_workflow_file_for_open,
             commands::choose_workflow_file_for_save,
