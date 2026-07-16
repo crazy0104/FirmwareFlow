@@ -14,7 +14,195 @@ export type WorkflowTemplateId =
   | "aes-cbc"
   | "aes-ecb";
 
-type WorkflowTemplate = {
+export type TemplateSelectionId = "empty" | WorkflowTemplateId;
+
+export type WorkflowTemplateDoc = {
+  id: TemplateSelectionId;
+  name: string;
+  title: string;
+  summary: string;
+  sections: Array<{
+    title: string;
+    body: string[];
+    code?: string;
+  }>;
+};
+
+export type WorkflowTemplateGroup = {
+  name: string;
+  templates: WorkflowTemplateDoc[];
+};
+
+export const WORKFLOW_TEMPLATE_GROUPS: WorkflowTemplateGroup[] = [
+  {
+    name: "General",
+    templates: [
+      {
+        id: "empty",
+        name: "empty_project",
+        title: "Create Starter Project",
+        summary:
+          "Start with Input and Output nodes already placed, then add the processing steps required by your release flow.",
+        sections: [
+          {
+            title: "Overview",
+            body: [
+              "The starter project creates a minimal editable workflow without choosing a processing algorithm.",
+              "Input and Output nodes are included so the first processing step can be connected immediately.",
+            ],
+          },
+          {
+            title: "Workflow Structure",
+            body: ["Add Fill, CRC, signing, encryption, Insert, or Merge steps between the starter nodes."],
+            code: "Input -> add processing steps -> Output",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Firmware",
+    templates: [
+      {
+        id: "boot-app-pack",
+        name: "boot_app_pack",
+        title: "Boot + App Package Workflow",
+        summary: "Merge Boot and App firmware inputs and export one packaged image.",
+        sections: [
+          {
+            title: "Workflow Structure",
+            body: ["Two firmware inputs feed a Merge step and one CLI output."],
+            code: "Boot + App -> Merge -> Package",
+          },
+          {
+            title: "Generated CLI Contract",
+            body: ["Arguments are Boot, App, and the packaged output path, in that order."],
+          },
+        ],
+      },
+      {
+        id: "post-build",
+        name: "post_build_crc_fill",
+        title: "Post-build Fill + CRC Workflow",
+        summary: "Fill an image range, insert CRC32, and export the processed image.",
+        sections: [
+          {
+            title: "Workflow Structure",
+            body: ["Designed for repeatable IDE post-build processing."],
+            code: "Input -> Fill -> CRC32 -> Output",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: "CMake",
+    templates: [
+      {
+        id: "cmake-dll-generator",
+        name: "cmake_static_core",
+        title: "CMake Static Core Example",
+        summary:
+          "Generate a standalone CMake project that compiles the firmware processing core directly into the executable.",
+        sections: [
+          {
+            title: "Overview",
+            body: [
+              "The generated project embeds the C core as a static library and does not require a separate DLL.",
+            ],
+          },
+          {
+            title: "Workflow Structure",
+            body: ["A compact CRC example demonstrates input, core API processing, and output."],
+            code: "Input image -> CRC32 -> Output image",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: "Security",
+    templates: [
+      {
+        id: "sha256-digest",
+        name: "sha256_digest_export",
+        title: "SHA256 Digest Export",
+        summary: "Calculate SHA256 over a firmware range and export the digest.",
+        sections: [{ title: "Workflow Structure", body: ["Exports a 32-byte digest."], code: "Input -> SHA256 Bin -> Output" }],
+      },
+      {
+        id: "hmac-sha256",
+        name: "hmac_sha256_export",
+        title: "HMAC-SHA256 Firmware Authentication",
+        summary: "Calculate and export HMAC-SHA256 using a demonstration key.",
+        sections: [
+          { title: "Workflow Structure", body: ["Replace the public test key before production use."], code: "Input -> HMAC-SHA256 -> Output" },
+        ],
+      },
+      {
+        id: "rsa-pkcs1-v15-sign",
+        name: "rsa_pkcs1_v15_sign",
+        title: "RSA PKCS#1 v1.5 Firmware Signing",
+        summary: "Sign firmware with the included public test key material.",
+        sections: [
+          { title: "Workflow Structure", body: ["The private key is supplied as a separate CLI input."], code: "Firmware + Private key -> RSA Sign -> Output" },
+          { title: "Security Notice", body: ["Never use the bundled demonstration key for production firmware."] },
+        ],
+      },
+      {
+        id: "rsa-pss-sign",
+        name: "rsa_pss_sign",
+        title: "RSA-PSS Firmware Signing",
+        summary: "Generate an RSA-PSS signature with the included test key pair.",
+        sections: [
+          { title: "Workflow Structure", body: ["Hashes the selected range with SHA256 before signing."], code: "Firmware + Private key -> RSA-PSS -> Output" },
+          { title: "Security Notice", body: ["Replace the bundled demonstration key before production use."] },
+        ],
+      },
+    ],
+  },
+  {
+    name: "AES",
+    templates: [
+      {
+        id: "aes-cmac",
+        name: "aes_cmac_export",
+        title: "AES-CMAC Firmware Authentication",
+        summary: "Calculate and export a 16-byte AES-CMAC.",
+        sections: [{ title: "Workflow Structure", body: ["Uses a demonstration AES key."], code: "Input -> AES-CMAC -> Output" }],
+      },
+      {
+        id: "aes-ctr",
+        name: "aes_ctr_binary",
+        title: "AES-CTR Binary Encrypt / Decrypt",
+        summary: "Transform raw binary data with AES-CTR.",
+        sections: [{ title: "Workflow Structure", body: ["Replace the demonstration key and IV."], code: "Input binary -> AES-CTR -> Output binary" }],
+      },
+      {
+        id: "aes-cbc",
+        name: "aes_cbc_binary",
+        title: "AES-CBC Binary Encrypt / Decrypt",
+        summary: "Encrypt or decrypt block-aligned binary data without padding.",
+        sections: [{ title: "Workflow Structure", body: ["Input size must be a multiple of 16 bytes."], code: "Input binary -> AES-CBC -> Output binary" }],
+      },
+      {
+        id: "aes-ecb",
+        name: "aes_ecb_binary",
+        title: "AES-ECB Compatibility Example",
+        summary: "Use AES-ECB only when compatibility with an existing protocol requires it.",
+        sections: [{ title: "Workflow Structure", body: ["ECB is not recommended for general-purpose encryption."], code: "Input binary -> AES-ECB -> Output binary" }],
+      },
+    ],
+  },
+];
+
+const WORKFLOW_TEMPLATE_IDS = WORKFLOW_TEMPLATE_GROUPS.flatMap((group) =>
+  group.templates
+    .map((template) => template.id)
+    .filter((id): id is WorkflowTemplateId => id !== "empty"),
+);
+
+export type WorkflowTemplate = {
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
   executionMode: ExecutionMode;
@@ -22,19 +210,7 @@ type WorkflowTemplate = {
 };
 
 export function isWorkflowTemplateId(templateId: string): templateId is WorkflowTemplateId {
-  return [
-    "boot-app-pack",
-    "cmake-dll-generator",
-    "post-build",
-    "sha256-digest",
-    "rsa-pkcs1-v15-sign",
-    "rsa-pss-sign",
-    "aes-cmac",
-    "hmac-sha256",
-    "aes-ctr",
-    "aes-cbc",
-    "aes-ecb",
-  ].includes(templateId);
+  return WORKFLOW_TEMPLATE_IDS.includes(templateId as WorkflowTemplateId);
 }
 
 function templateNode(
@@ -295,24 +471,33 @@ export function createWorkflowTemplate(templateId: WorkflowTemplateId): Workflow
     };
   }
 
-  const nodes: WorkflowNode[] = [
-    templateNode("tpl-input", "input", "Input1", { x: 140, y: 160 }, {
-      order: "0", output: "Input1", example: "examples/firmware.bin",
-    }),
-    templateNode("tpl-fill", "fill", "Fill", { x: 420, y: 160 }, { input: "Input1", output: "FILLED_IMAGE" }),
-    templateNode("tpl-crc", "crc", "CRC32", { x: 700, y: 160 }, { input: "FILLED_IMAGE", output: "CRC_IMAGE" }),
-    templateNode("tpl-output", "output", "Output1", { x: 980, y: 160 }, {
-      input: "CRC_IMAGE", order: "0", output: "Output1", example: "output_post_build.bin",
-    }),
-  ];
-  return {
-    nodes,
-    edges: [
-      templateEdge("tpl-input", "tpl-fill", "input"),
-      templateEdge("tpl-fill", "tpl-crc", "input"),
-      templateEdge("tpl-crc", "tpl-output", "input"),
-    ],
-    executionMode: "single-step",
-    selectedId: "tpl-input",
-  };
+  if (templateId === "post-build") {
+    const nodes: WorkflowNode[] = [
+      templateNode("tpl-input", "input", "Input1", { x: 140, y: 160 }, {
+        order: "0", output: "Input1", example: "examples/firmware.bin",
+      }),
+      templateNode("tpl-fill", "fill", "Fill", { x: 420, y: 160 }, {
+        input: "Input1", output: "FILLED_IMAGE",
+      }),
+      templateNode("tpl-crc", "crc", "CRC32", { x: 700, y: 160 }, {
+        input: "FILLED_IMAGE", output: "CRC_IMAGE",
+      }),
+      templateNode("tpl-output", "output", "Output1", { x: 980, y: 160 }, {
+        input: "CRC_IMAGE", order: "0", output: "Output1", example: "output_post_build.bin",
+      }),
+    ];
+    return {
+      nodes,
+      edges: [
+        templateEdge("tpl-input", "tpl-fill", "input"),
+        templateEdge("tpl-fill", "tpl-crc", "input"),
+        templateEdge("tpl-crc", "tpl-output", "input"),
+      ],
+      executionMode: "single-step",
+      selectedId: "tpl-input",
+    };
+  }
+
+  const unsupportedTemplate: never = templateId;
+  throw new Error(`Unsupported workflow template: ${unsupportedTemplate}`);
 }

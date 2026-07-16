@@ -69,8 +69,8 @@ Installer packaging is available through `npm run tauri:bundle` when the local W
 - Drag a step from the left rail into the canvas.
 - Connect steps to define execution order.
 - Select a step to edit its parameters in the right inspector.
-- Use `Preview` to inspect generated CLI commands.
-- Use `Run` to execute the workflow.
+- Use `Generate` to export a CMake source project or build an executable package.
+- Use `Share Copy` to export an `.ffc` file without local absolute paths or literal keys.
 - Save or load `.ffc` project files from the toolbar. The file content remains JSON.
 
 The current step library includes fill, crc, delete, sha256, sha256-bin, RSA PKCS#1 v1.5 signing, RSA-PSS signing, AES-CMAC, HMAC-SHA256, AES-CTR, AES-CBC, AES-ECB, insert, and merge.

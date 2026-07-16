@@ -30,7 +30,7 @@ export function projectNameFromWorkflowPath(filePath: string): string {
   if (stem.length > 0) {
     return stem;
   }
-  return "firmware-editor-project";
+  return "firmwareflow-project";
 }
 
 export function toWorkflow(
@@ -62,6 +62,52 @@ export function toWorkflow(
       ...(edge.targetHandle ? { targetHandle: edge.targetHandle } : {}),
       ...(edge.data?.order ? { order: edge.data.order } : {}),
     })),
+  };
+}
+
+function isAbsolutePath(value: string): boolean {
+  const trimmed = value.trim();
+  return (
+    /^[a-zA-Z]:[\\/]/.test(trimmed) ||
+    /^\\\\/.test(trimmed) ||
+    /^\//.test(trimmed) ||
+    /^file:\/\//i.test(trimmed)
+  );
+}
+
+export function sanitizeWorkflowForSharing(workflow: Workflow): Workflow {
+  const symbolicOutputs = new Set(
+    workflow.nodes
+      .map((node) => node.params.output?.trim())
+      .filter((value): value is string => Boolean(value)),
+  );
+
+  return {
+    ...workflow,
+    settings: workflow.settings
+      ? {
+          executionMode: workflow.settings.executionMode,
+          ...(workflow.settings.projectName
+            ? { projectName: workflow.settings.projectName }
+            : {}),
+        }
+      : undefined,
+    nodes: workflow.nodes.map((node) => ({
+      ...node,
+      params: Object.fromEntries(
+        Object.entries(node.params).map(([key, value]) => {
+          if (isAbsolutePath(value)) {
+            return [key, ""];
+          }
+          if (key === "key" && value.trim() && !symbolicOutputs.has(value.trim())) {
+            return [key, ""];
+          }
+          return [key, value];
+        }),
+      ),
+      position: node.position ? { ...node.position } : undefined,
+    })),
+    edges: workflow.edges.map((edge) => ({ ...edge })),
   };
 }
 

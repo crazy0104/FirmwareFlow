@@ -114,6 +114,30 @@ pub fn choose_workflow_file_for_save(current_path: Option<String>) -> Option<Str
 }
 
 #[tauri::command]
+pub fn choose_workflow_file_for_share(current_path: Option<String>) -> Option<String> {
+    let mut dialog = FileDialog::new().add_filter("FirmwareFlow Project", &["ffc"]);
+
+    if let Some(path) = current_path {
+        let path = PathBuf::from(path);
+        if let Some(parent) = path.parent() {
+            dialog = dialog.set_directory(parent);
+        }
+        let shared_name = path
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .map(|stem| format!("{stem}.shared.ffc"))
+            .unwrap_or_else(|| "workflow.shared.ffc".to_string());
+        dialog = dialog.set_file_name(shared_name);
+    } else {
+        dialog = dialog.set_file_name("workflow.shared.ffc");
+    }
+
+    dialog
+        .save_file()
+        .map(|path| path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
 pub fn choose_project_directory(initial_directory: Option<String>) -> Option<String> {
     let mut dialog = FileDialog::new();
 

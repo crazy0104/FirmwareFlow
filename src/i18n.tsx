@@ -1,8 +1,10 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { readMigratedStorageValue } from "./storage";
 
 export type Locale = "en" | "zh";
 
-const STORAGE_KEY = "tool-firmware-editor.locale";
+const STORAGE_KEY = "firmwareflow.locale";
+const LEGACY_STORAGE_KEY = "tool-firmware-editor.locale";
 
 const MESSAGES = {
   en: {
@@ -25,7 +27,7 @@ const MESSAGES = {
     quickTemplates: "Quick Templates",
     quickTemplatesHint: "Start from a focused workflow shape.",
     templateBootAppDesc: "Start from an input-to-output packaging flow.",
-    templateCmakeDllDesc: "Prepare a generated project around DLL-facing APIs.",
+    templateCmakeDllDesc: "Prepare a CMake project with an embedded static core.",
     recentProjects: "Recent Projects",
     recentProjectsHint: "Continue editing an existing firmware workflow.",
     filterRecent: "Filter recent projects",
@@ -86,6 +88,9 @@ const MESSAGES = {
     outputFolder: "Output Folder",
     notSelected: "Not selected",
     browse: "Browse",
+    shareCopy: "Share Copy",
+    shareCopyHint: "Save a privacy-cleaned copy without local paths or literal keys.",
+    shareCopySaved: "Privacy-cleaned copy saved to",
     generate: "Generate",
     generating: "Generating",
     generateOutput: "Generate Output",
@@ -122,7 +127,7 @@ const MESSAGES = {
     quickTemplates: "快速模板",
     quickTemplatesHint: "从一个典型的工作流形态开始。",
     templateBootAppDesc: "从输入到输出的打包流程开始。",
-    templateCmakeDllDesc: "围绕 DLL 接口生成 CMake 工程。",
+    templateCmakeDllDesc: "生成内嵌静态处理核心的 CMake 工程。",
     recentProjects: "最近工程",
     recentProjectsHint: "继续编辑已有的固件工作流。",
     filterRecent: "筛选最近工程",
@@ -181,6 +186,9 @@ const MESSAGES = {
     outputFolder: "输出文件夹",
     notSelected: "未选择",
     browse: "浏览",
+    shareCopy: "分享副本",
+    shareCopyHint: "保存不含本机路径和明文密钥的隐私副本。",
+    shareCopySaved: "隐私副本已保存到",
     generate: "生成",
     generating: "生成中",
     generateOutput: "生成内容",
@@ -212,7 +220,7 @@ const I18nContext = createContext<I18nValue | null>(null);
 
 function loadStoredLocale(): Locale {
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "zh" ? "zh" : "en";
+    return readMigratedStorageValue(STORAGE_KEY, LEGACY_STORAGE_KEY) === "zh" ? "zh" : "en";
   } catch {
     return "en";
   }

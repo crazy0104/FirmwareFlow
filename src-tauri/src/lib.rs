@@ -20,6 +20,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::choose_workflow_file_for_open,
             commands::choose_workflow_file_for_save,
+            commands::choose_workflow_file_for_share,
             commands::choose_project_directory,
             toolchain::choose_toolchain_file,
             toolchain::detect_build_environment,

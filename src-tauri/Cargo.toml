@@ -1,12 +1,12 @@
 [package]
-name = "tool-firmware-editor-desktop"
-version = "1.0.1"
-description = "Visual workflow editor for tool-firmware-editor"
+name = "firmwareflow-desktop"
+version = "1.0.2"
+description = "Visual firmware workflow editor"
 authors = ["Joe.Jiang"]
 edition = "2021"
 
 [lib]
-name = "tool_firmware_editor_desktop_lib"
+name = "firmwareflow_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

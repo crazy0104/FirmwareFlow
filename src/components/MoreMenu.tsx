@@ -2,6 +2,7 @@ import { Check, EllipsisVertical, Info, Languages, Palette, RefreshCw } from "lu
 import { check } from "@tauri-apps/plugin-updater";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useI18n, type Locale } from "../i18n";
+import { readMigratedStorageValue } from "../storage";
 
 type MoreMenuPlacement = "default" | "rail";
 type MoreMenuTab = "language" | "theme" | "updates";
@@ -13,9 +14,10 @@ type MoreMenuProps = {
   trigger?: ReactNode;
 };
 
-const themeStorageKey = "tool-firmware-editor.theme";
+const themeStorageKey = "firmwareflow.theme";
+const legacyThemeStorageKey = "tool-firmware-editor.theme";
 function readStoredTheme(): ThemeChoice {
-  const stored = window.localStorage.getItem(themeStorageKey);
+  const stored = readMigratedStorageValue(themeStorageKey, legacyThemeStorageKey);
   if (stored === "light" || stored === "dark" || stored === "system") {
     return stored;
   }

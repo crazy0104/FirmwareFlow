@@ -65,7 +65,7 @@ export const StepRail = memo(function StepRail({
   return (
     <aside className="stepRail">
       <div className="brandBlock">
-        <strong>tool-firmware-editor</strong>
+        <strong>FirmwareFlow</strong>
         <span>workflow studio</span>
       </div>
       <label className="searchBox">

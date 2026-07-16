@@ -1,6 +1,8 @@
 import type { RecentProject } from "./types/project";
+import { readMigratedStorageValue } from "./storage";
 
-const RECENT_PROJECTS_KEY = "tool-firmware-editor.recentProjects";
+const RECENT_PROJECTS_KEY = "firmwareflow.recentProjects";
+const LEGACY_RECENT_PROJECTS_KEY = "tool-firmware-editor.recentProjects";
 const MAX_RECENT_PROJECTS = 20;
 
 function parseRecentProjects(value: string | null): RecentProject[] {
@@ -22,7 +24,9 @@ function parseRecentProjects(value: string | null): RecentProject[] {
 }
 
 export async function loadRecentProjects(): Promise<RecentProject[]> {
-  return parseRecentProjects(window.localStorage.getItem(RECENT_PROJECTS_KEY));
+  return parseRecentProjects(
+    readMigratedStorageValue(RECENT_PROJECTS_KEY, LEGACY_RECENT_PROJECTS_KEY),
+  );
 }
 
 export async function saveRecentProjects(projects: RecentProject[]): Promise<void> {

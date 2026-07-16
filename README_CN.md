@@ -69,8 +69,8 @@ npm run tauri:build
 - 将步骤从左侧栏拖入画布。
 - 连接步骤以定义执行顺序。
 - 选中步骤后，在右侧检查器中编辑参数。
-- 使用 `Preview` 查看生成的 CLI 命令。
-- 使用 `Run` 执行工作流。
+- 使用 `Generate` 导出 CMake 源码工程，或直接构建可执行程序。
+- 使用“分享副本”导出不含本机绝对路径和明文密钥的 `.ffc` 文件。
 - 通过工具栏保存或加载 `.ffc` 工程文件，文件内容仍为 JSON。
 
 当前步骤库包括 fill、crc、delete、sha256、sha256-bin、RSA PKCS#1 v1.5 签名、RSA-PSS 签名、AES-CMAC、HMAC-SHA256、AES-CTR、AES-CBC、AES-ECB、insert 和 merge。

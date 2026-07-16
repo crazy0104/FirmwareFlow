@@ -1,3 +1,5 @@
+import { readMigratedStorageValue } from "./storage";
+
 export type ToolchainSelection = "system" | "bundled" | "custom";
 
 export type CustomToolchainPaths = {
@@ -19,9 +21,16 @@ export type BuildEnvironment = {
   message: string;
 };
 
-export const TOOLCHAIN_SELECTION_KEY = "tool-firmware-editor.toolchain-selection";
+export const TOOLCHAIN_SELECTION_KEY = "firmwareflow.toolchain-selection";
+const LEGACY_TOOLCHAIN_SELECTION_KEY = "tool-firmware-editor.toolchain-selection";
 
 const CUSTOM_PATH_KEYS: Record<CustomToolchainPathKey, string> = {
+  cmake: "firmwareflow.toolchain-cmake",
+  ninja: "firmwareflow.toolchain-ninja",
+  compiler: "firmwareflow.toolchain-compiler",
+};
+
+const LEGACY_CUSTOM_PATH_KEYS: Record<CustomToolchainPathKey, string> = {
   cmake: "tool-firmware-editor.toolchain-cmake",
   ninja: "tool-firmware-editor.toolchain-ninja",
   compiler: "tool-firmware-editor.toolchain-compiler",
@@ -29,9 +38,10 @@ const CUSTOM_PATH_KEYS: Record<CustomToolchainPathKey, string> = {
 
 export function loadCustomToolchainPaths(): CustomToolchainPaths {
   return {
-    cmake: window.localStorage.getItem(CUSTOM_PATH_KEYS.cmake) ?? "",
-    ninja: window.localStorage.getItem(CUSTOM_PATH_KEYS.ninja) ?? "",
-    compiler: window.localStorage.getItem(CUSTOM_PATH_KEYS.compiler) ?? "",
+    cmake: readMigratedStorageValue(CUSTOM_PATH_KEYS.cmake, LEGACY_CUSTOM_PATH_KEYS.cmake) ?? "",
+    ninja: readMigratedStorageValue(CUSTOM_PATH_KEYS.ninja, LEGACY_CUSTOM_PATH_KEYS.ninja) ?? "",
+    compiler:
+      readMigratedStorageValue(CUSTOM_PATH_KEYS.compiler, LEGACY_CUSTOM_PATH_KEYS.compiler) ?? "",
   };
 }
 
@@ -40,7 +50,10 @@ export function saveCustomToolchainPath(key: CustomToolchainPathKey, path: strin
 }
 
 export function getStoredToolchainSelection(): ToolchainSelection {
-  const stored = window.localStorage.getItem(TOOLCHAIN_SELECTION_KEY);
+  const stored = readMigratedStorageValue(
+    TOOLCHAIN_SELECTION_KEY,
+    LEGACY_TOOLCHAIN_SELECTION_KEY,
+  );
   if (stored === "system" || stored === "bundled") {
     return stored;
   }

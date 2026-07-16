@@ -1,11 +1,11 @@
 # {{target_name}}
 
-Generated workflow project with the tool-firmware-editor core compiled directly into the executable.
+Generated workflow project with the FirmwareFlow processing core compiled directly into the executable.
 
 ## Layout
 
 ```text
-core/     Embedded tool-firmware-editor C sources and public headers.
+core/     Embedded FirmwareFlow C sources and public headers.
 src/      Generated workflow entry point.
 ```
 
@@ -16,7 +16,7 @@ cmake -S . -B build
 cmake --build build
 ```
 
-OpenSSL 3.x with the Crypto component is required at configure time. The generated executable does not require a separate tool-firmware-editor DLL.
+OpenSSL 3.x with the Crypto component is required at configure time. The generated executable does not require a separate runtime DLL.
 
 Generated helper script: `run_{{target_name}}.bat`
 

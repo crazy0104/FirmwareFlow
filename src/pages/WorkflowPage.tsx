@@ -44,7 +44,13 @@ import { MoreMenu } from "../components/MoreMenu";
 import { useI18n } from "../i18n";
 import type { RecentProject, WorkflowLaunchIntent } from "../types/project";
 import { createWorkflowTemplate, isWorkflowTemplateId } from "../workflowTemplates";
-import { directoryFromFilePath, fromWorkflow, projectNameFromWorkflowPath, toWorkflow } from "../workflow";
+import {
+  directoryFromFilePath,
+  fromWorkflow,
+  projectNameFromWorkflowPath,
+  sanitizeWorkflowForSharing,
+  toWorkflow,
+} from "../workflow";
 import { getStoredToolchainSelection, loadCustomToolchainPaths } from "../toolchain";
 import {
   CANVAS_NODE_HEIGHT,
@@ -96,7 +102,7 @@ export function WorkflowPage({
   const [selectedId, setSelectedId] = useState(initialSelectedWorkflowNodeId);
   const [selectedEdgeId, setSelectedEdgeId] = useState("");
   const [workflowPath, setWorkflowPath] = useState("workflow.ffc");
-  const [projectName, setProjectName] = useState("firmware-editor-project");
+  const [projectName, setProjectName] = useState("firmwareflow-project");
   const [executionMode, setExecutionMode] = useState<ExecutionMode>("single-step");
   const [outputDirectory, setOutputDirectory] = useState("");
   const [generatedFiles, setGeneratedFiles] = useState<string[]>([]);
@@ -287,7 +293,7 @@ export function WorkflowPage({
     onRecentProjectChange({
       id: trimmedPath,
       name:
-        trimmedName.length > 0 && trimmedName !== "firmware-editor-project"
+        trimmedName.length > 0 && trimmedName !== "firmwareflow-project"
           ? trimmedName
           : projectNameFromWorkflowPath(trimmedPath),
       workflowPath: trimmedPath,
@@ -566,7 +572,7 @@ export function WorkflowPage({
       setOutputDirectory((current) => (current.trim().length > 0 ? current : workflowDir));
     }
     setProjectName((current) =>
-      current.trim().length === 0 || current === "firmware-editor-project"
+      current.trim().length === 0 || current === "firmwareflow-project"
         ? projectNameFromWorkflowPath(targetPath)
         : current,
     );
@@ -581,6 +587,27 @@ export function WorkflowPage({
     await withBusy(async () => {
       try {
         await saveWorkflow(false);
+      } catch (error) {
+        setFeedback(String(error), "error");
+      }
+    });
+  };
+
+  const exportShareCopy = async () => {
+    await withBusy(async () => {
+      try {
+        const targetPath = await invoke<string | null>("choose_workflow_file_for_share", {
+          currentPath: workflowPath || null,
+        });
+        if (!targetPath) {
+          setFeedback("Share copy canceled.");
+          return;
+        }
+        await invoke("save_workflow", {
+          path: targetPath,
+          workflow: sanitizeWorkflowForSharing(currentWorkflow),
+        });
+        setFeedback(`${t("shareCopySaved")} ${targetPath}.`, "success");
       } catch (error) {
         setFeedback(String(error), "error");
       }
@@ -774,7 +801,7 @@ export function WorkflowPage({
       setGeneratedFiles([]);
     });
     setWorkflowPath("workflow.ffc");
-    setProjectName("firmware-editor-project");
+    setProjectName("firmwareflow-project");
     setExecutionMode("single-step");
     setOutputDirectory("");
     setHasWorkflowFile(false);
@@ -1226,6 +1253,7 @@ export function WorkflowPage({
         onDuplicate={duplicateSelected}
         onRemove={removeSelected}
         onBrowseOutput={chooseOutputDirectory}
+        onExportShareCopy={exportShareCopy}
         onGenerate={() => setIsGenerateModeOpen(true)}
         isCanvasLocked={isCanvasLocked}
       />

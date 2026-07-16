@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, FolderOpen, LoaderCircle, Play, Trash2 } from "lucide-react";
+import { Copy, FolderOpen, LoaderCircle, Play, Share2, Trash2 } from "lucide-react";
 import { STEP_DEFINITIONS } from "../../steps";
 import type { ExecutionMode, StepDefinition, WorkflowEdge, WorkflowNode } from "../../types";
 import {
@@ -35,6 +35,7 @@ type StepInspectorProps = {
   onDuplicate: () => void;
   onRemove: () => void;
   onBrowseOutput: () => void;
+  onExportShareCopy: () => void;
   onGenerate: () => void;
   isCanvasLocked: boolean;
 };
@@ -64,6 +65,7 @@ export function StepInspector({
   onDuplicate,
   onRemove,
   onBrowseOutput,
+  onExportShareCopy,
   onGenerate,
   isCanvasLocked,
 }: StepInspectorProps) {
@@ -289,7 +291,7 @@ export function StepInspector({
               <input
                 value={projectName}
                 onChange={(event) => onProjectNameChange(event.target.value)}
-                placeholder="firmware-editor-project"
+                placeholder="firmwareflow-project"
               />
             </label>
             <div className="modeField">
@@ -326,6 +328,10 @@ export function StepInspector({
               <button onClick={onBrowseOutput} disabled={isBusy}>
                 <FolderOpen size={16} />
                 {t("browse")}
+              </button>
+              <button onClick={onExportShareCopy} disabled={isBusy} title={t("shareCopyHint")}>
+                <Share2 size={16} />
+                {t("shareCopy")}
               </button>
               <button className="primaryButton" onClick={onGenerate} disabled={isBusy}>
                 {isBusy ? <LoaderCircle size={17} className="spinning" /> : <Play size={17} />}

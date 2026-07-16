@@ -57,7 +57,7 @@ pub(crate) fn sanitize_target_name(project_name: &str) -> String {
 
     let result = result.trim_matches('-').to_string();
     if result.is_empty() {
-        "firmware-editor-project".to_string()
+        "firmwareflow-project".to_string()
     } else if result
         .chars()
         .next()

@@ -91,7 +91,7 @@ static void {{function_prefix}}_print_usage(const char *i_program) {
 
 static void {{function_prefix}}_print_version(void) {
   (void)fprintf(stdout, "{{target_name}} %s\n", TOOL_FIRMWARE_EDITOR_GENERATED_PROJECT_VERSION);
-  (void)fprintf(stdout, "tool-firmware-editor core %s\n", tool_firmware_editor_version());
+  (void)fprintf(stdout, "FirmwareFlow core %s\n", tool_firmware_editor_version());
 }
 
 static bool {{function_prefix}}_file_exists(const char *i_path) {
