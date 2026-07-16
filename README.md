@@ -4,6 +4,8 @@
 
 FirmwareFlow is a Tauri desktop application for visually designing firmware packaging workflows and exporting standalone CMake projects or executables.
 
+[中文用户指南](assets/docs/README.md)
+
 ![FirmwareFlow home](assets/imgs/01-home.png)
 
 ## Visual Workflow

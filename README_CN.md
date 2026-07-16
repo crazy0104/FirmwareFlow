@@ -4,6 +4,8 @@
 
 FirmwareFlow 是一款基于 Tauri 的桌面应用，用于可视化设计固件打包流程，并导出独立的 CMake 工程或可执行程序。
 
+[用户指南](assets/docs/README.md)
+
 ![FirmwareFlow 首页](assets/imgs/01-home.png)
 
 ## 可视化工作流
