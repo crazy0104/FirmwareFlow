@@ -12,6 +12,7 @@
 4. [工程设置、分享与生成](04-project-settings-and-generation.md)
 5. [工具链、外观与软件更新](05-toolchain-and-preferences.md)
 6. [步骤类型速查](06-step-reference.md)
+7. [在软件内运行工作流](07-running-workflows.md)
 
 ## 推荐的首次体验流程
 

@@ -1,6 +1,6 @@
 # 第 6 章：步骤类型速查
 
-[上一章：工具链、外观与软件更新](05-toolchain-and-preferences.md) | [返回目录](README.md)
+[上一章：工具链、外观与软件更新](05-toolchain-and-preferences.md) | [返回目录](README.md) | [下一章：在软件内运行工作流](07-running-workflows.md)
 
 ## Input / Output
 
