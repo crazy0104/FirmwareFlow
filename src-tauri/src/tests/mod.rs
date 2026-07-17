@@ -2,10 +2,15 @@ use crate::generate::collect_placeholders;
 use crate::generate::one_shot::build_one_shot_main_c;
 use crate::generate::scaffold::{build_generated_bat, build_generated_cmake_lists};
 use crate::generate::single_step::build_single_step_main_c;
-use crate::model::{GenerateOutputMode, Workflow, WorkflowEdge, WorkflowNode, WorkflowSettings};
+use crate::model::{
+    GenerateOutputMode, RuntimeOutputRequest, Workflow, WorkflowEdge, WorkflowNode,
+    WorkflowSettings,
+};
 use crate::workflow::{validate_edge_directions, workflow_order, workflow_order_with_priority};
 use crate::{
-    commands::{generate_project_output, generate_project_with_environment},
+    commands::{
+        build_runtime_arguments, generate_project_output, generate_project_with_environment,
+    },
     toolchain::BuildEnvironment,
 };
 use std::collections::BTreeSet;
@@ -32,6 +37,36 @@ fn workflow_edge(source: &str, target: &str) -> WorkflowEdge {
         target_handle: None,
         order: None,
     }
+}
+
+#[test]
+fn runtime_arguments_put_ordered_inputs_before_ordered_outputs() {
+    let inputs = vec![
+        "C:\\firmware\\boot.hex".to_string(),
+        "C:\\firmware\\app.hex".to_string(),
+    ];
+    let outputs = vec![
+        RuntimeOutputRequest {
+            node_id: "output-0".to_string(),
+            label: "Combined HEX".to_string(),
+            path: "C:\\firmware\\combined.hex".to_string(),
+        },
+        RuntimeOutputRequest {
+            node_id: "output-1".to_string(),
+            label: "Manifest".to_string(),
+            path: "C:\\firmware\\manifest.bin".to_string(),
+        },
+    ];
+
+    assert_eq!(
+        build_runtime_arguments(&inputs, &outputs),
+        vec![
+            "C:\\firmware\\boot.hex",
+            "C:\\firmware\\app.hex",
+            "C:\\firmware\\combined.hex",
+            "C:\\firmware\\manifest.bin",
+        ]
+    );
 }
 
 #[test]

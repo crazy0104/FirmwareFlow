@@ -89,6 +89,43 @@ pub struct GeneratedProjectResult {
     pub log: String,
 }
 
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GenerateProgressEvent {
+    pub build_id: String,
+    pub progress: u8,
+    pub phase: String,
+    pub detail: String,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct RuntimeOutputRequest {
+    pub node_id: String,
+    pub label: String,
+    pub path: String,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RuntimeOutputResult {
+    pub node_id: String,
+    pub label: String,
+    pub path: String,
+    pub exists: bool,
+    pub size_bytes: Option<u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct WorkflowExecutionResult {
+    pub executable: String,
+    pub arguments: Vec<String>,
+    pub command: String,
+    pub exit_code: Option<i32>,
+    pub success: bool,
+    pub stdout: String,
+    pub stderr: String,
+    pub outputs: Vec<RuntimeOutputResult>,
+}
+
 #[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "kebab-case")]
 pub enum GenerateOutputMode {
