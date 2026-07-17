@@ -184,27 +184,36 @@ fn system_environment(app_handle: &tauri::AppHandle) -> Option<BuildEnvironment>
     })
 }
 
-fn resource_toolchain_root(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
+fn resource_toolchain_candidates(app_handle: &tauri::AppHandle) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(resource_dir) = app_handle.path().resource_dir() {
         candidates.push(resource_dir.join("toolchain"));
     }
     candidates.push(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("toolchain"));
     candidates
-        .into_iter()
-        .find(|path| path.join("manifest.json").is_file() || path.join("toolchain.zip").is_file())
+}
+
+fn find_resource_file(candidates: &[PathBuf], relative_path: &Path) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .map(|root| root.join(relative_path))
+        .find(|path| path.is_file())
+}
+
+fn find_openssl_root(candidates: &[PathBuf]) -> Option<PathBuf> {
+    candidates
+        .iter()
+        .map(|root| root.join("openssl"))
+        .find(|root| openssl_root_is_valid(root))
 }
 
 fn resource_openssl_root(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
-    resource_toolchain_root(app_handle)
-        .map(|root| root.join("openssl"))
-        .filter(|root| openssl_root_is_valid(root))
-        .or_else(|| {
-            bundled_install_root(app_handle)
-                .ok()
-                .map(|root| root.join("openssl"))
-                .filter(|root| openssl_root_is_valid(root))
-        })
+    find_openssl_root(&resource_toolchain_candidates(app_handle)).or_else(|| {
+        bundled_install_root(app_handle)
+            .ok()
+            .map(|root| root.join("openssl"))
+            .filter(|root| openssl_root_is_valid(root))
+    })
 }
 
 fn bundled_install_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
@@ -216,13 +225,18 @@ fn bundled_install_root(app_handle: &tauri::AppHandle) -> Result<PathBuf, String
 }
 
 fn read_manifest(app_handle: &tauri::AppHandle) -> Option<ToolchainManifest> {
-    let path = resource_toolchain_root(app_handle)?.join("manifest.json");
+    let path = find_resource_file(
+        &resource_toolchain_candidates(app_handle),
+        Path::new("manifest.json"),
+    )?;
     serde_json::from_str(&fs::read_to_string(path).ok()?).ok()
 }
 
 fn archive_path(app_handle: &tauri::AppHandle) -> Option<PathBuf> {
-    let path = resource_toolchain_root(app_handle)?.join("toolchain.zip");
-    path.is_file().then_some(path)
+    find_resource_file(
+        &resource_toolchain_candidates(app_handle),
+        Path::new("toolchain.zip"),
+    )
 }
 
 pub fn bundled_status(app_handle: &tauri::AppHandle) -> BundledToolchainStatus {
@@ -419,8 +433,13 @@ pub fn open_toolchain_website(website: String) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{environment_from_custom_paths, CustomToolchainPaths};
-    use std::{fs, path::PathBuf};
+    use super::{
+        environment_from_custom_paths, find_openssl_root, find_resource_file, CustomToolchainPaths,
+    };
+    use std::{
+        fs,
+        path::{Path, PathBuf},
+    };
 
     fn test_root(name: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
@@ -454,5 +473,33 @@ mod tests {
         assert_eq!(environment.openssl_root, openssl.to_string_lossy());
 
         fs::remove_dir_all(root).expect("remove fixture");
+    }
+
+    #[test]
+    fn resource_lookup_falls_back_when_first_root_only_has_manifest() {
+        let root = test_root("resource-fallback");
+        let packaged = root.join("packaged");
+        let source = root.join("source");
+        fs::create_dir_all(&packaged).expect("packaged root");
+        let openssl = source.join("openssl");
+        fs::create_dir_all(openssl.join("include").join("openssl")).expect("OpenSSL include");
+        fs::create_dir_all(openssl.join("lib")).expect("OpenSSL lib");
+        fs::write(openssl.join("lib").join("libcrypto.a"), []).expect("libcrypto");
+        fs::write(packaged.join("manifest.json"), "{}").expect("manifest");
+        fs::write(source.join("toolchain.zip"), "archive").expect("archive");
+
+        let candidates = vec![packaged.clone(), source.clone()];
+
+        assert_eq!(
+            find_resource_file(&candidates, Path::new("manifest.json")),
+            Some(packaged.join("manifest.json"))
+        );
+        assert_eq!(
+            find_resource_file(&candidates, Path::new("toolchain.zip")),
+            Some(source.join("toolchain.zip"))
+        );
+        assert_eq!(find_openssl_root(&candidates), Some(openssl));
+
+        fs::remove_dir_all(root).expect("cleanup");
     }
 }
