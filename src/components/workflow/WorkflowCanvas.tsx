@@ -9,7 +9,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import { ChevronDown, ChevronUp, Grip } from "lucide-react";
-import { useMemo, useState, type MutableRefObject, type RefObject } from "react";
+import { useMemo, useState, type MutableRefObject, type ReactNode, type RefObject } from "react";
 import { CONNECTION_COLOR, canConnectNodes, toReactFlowEdges } from "../../workflowGraph";
 import type { WorkflowEdge, WorkflowNode } from "../../types";
 import { StepDropPreview, type StepDropPreviewState } from "./StepDropPreview";
@@ -30,6 +30,8 @@ type WorkflowCanvasProps = {
   flowInstanceRef: MutableRefObject<ReactFlowInstance<WorkflowNode, WorkflowEdge> | null>;
   validationMessages: string[];
   generatedFiles: string[];
+  generatedProjectRoot: string;
+  onOpenOutputFolder: () => void;
   generateLogMessages: string[];
   logPanelHeight: number;
   isResizingLogPanel: boolean;
@@ -40,6 +42,7 @@ type WorkflowCanvasProps = {
   stepDropPreview: StepDropPreviewState | null;
   isCanvasLocked: boolean;
   onCanvasLockChange: (locked: boolean) => void;
+  runPanel: ReactNode;
 };
 
 export function WorkflowCanvas({
@@ -57,6 +60,8 @@ export function WorkflowCanvas({
   flowInstanceRef,
   validationMessages,
   generatedFiles,
+  generatedProjectRoot,
+  onOpenOutputFolder,
   generateLogMessages,
   logPanelHeight,
   isResizingLogPanel,
@@ -67,8 +72,10 @@ export function WorkflowCanvas({
   stepDropPreview,
   isCanvasLocked,
   onCanvasLockChange,
+  runPanel,
 }: WorkflowCanvasProps) {
-  const [activeLogTab, setActiveLogTab] = useState<"issues" | "generate" | "outputs" | "ide">("issues");
+  const [activeLogTab, setActiveLogTab] =
+    useState<"issues" | "generate" | "outputs" | "run" | "ide">("issues");
   const flowEdges = useMemo(() => toReactFlowEdges(edges, nodes), [edges, nodes]);
 
   const isValidConnection = (connection: Connection | WorkflowEdge) =>
@@ -196,6 +203,13 @@ export function WorkflowCanvas({
                 Output Files <span>{generatedFiles.length}</span>
               </button>
               <button
+                className={activeLogTab === "run" ? "isActive" : ""}
+                onClick={() => setActiveLogTab("run")}
+                type="button"
+              >
+                Run Workflow
+              </button>
+              <button
                 className={activeLogTab === "ide" ? "isActive" : ""}
                 onClick={() => setActiveLogTab("ide")}
                 type="button"
@@ -228,7 +242,11 @@ export function WorkflowCanvas({
                 generatedFiles.length > 0 ? (
                   <>
                     <div className="outputActionRow">
-                      <button type="button" disabled>
+                      <button
+                        type="button"
+                        onClick={onOpenOutputFolder}
+                        disabled={!generatedProjectRoot}
+                      >
                         Open Output Folder
                       </button>
                     </div>
@@ -240,6 +258,7 @@ export function WorkflowCanvas({
                   <span className="mutedText">Generated output files will appear after Generate succeeds.</span>
                 )
               ) : null}
+              {activeLogTab === "run" ? runPanel : null}
               {activeLogTab === "ide" ? (
                 <div className="ideCommandPanel">
                   <span className="mutedText">

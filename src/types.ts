@@ -88,6 +88,35 @@ export type GeneratedProjectResult = {
   log: string;
 };
 
+export type RuntimeFileBinding = {
+  nodeId: string;
+  label: string;
+  order: number;
+  example: string;
+};
+
+export type RuntimeOutputRequest = {
+  node_id: string;
+  label: string;
+  path: string;
+};
+
+export type RuntimeOutputResult = RuntimeOutputRequest & {
+  exists: boolean;
+  size_bytes: number | null;
+};
+
+export type WorkflowExecutionResult = {
+  executable: string;
+  arguments: string[];
+  command: string;
+  exit_code: number | null;
+  success: boolean;
+  stdout: string;
+  stderr: string;
+  outputs: RuntimeOutputResult[];
+};
+
 export type StepDefinition = {
   kind: StepKind;
   label: string;

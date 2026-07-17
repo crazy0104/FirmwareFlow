@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, GripVertical, LayoutTemplate, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, GripVertical, Search } from "lucide-react";
 import { memo, useMemo, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { StepDefinition } from "../../types";
 
@@ -13,8 +13,6 @@ const STEP_GROUPS: Array<{
   { id: "crypto", title: "AES", kinds: ["aes-ctr", "aes-cbc", "aes-ecb"] },
   { id: "security", title: "Security", kinds: ["rsa-sign-pkcs1-v15", "rsa-sign-pss"] },
 ];
-
-const RAIL_TEMPLATES = ["Boot + App Merge", "Add CRC32", "MDK / IAR Post-build"];
 
 export const StepRail = memo(function StepRail({
   filteredSteps,
@@ -119,17 +117,6 @@ export const StepRail = memo(function StepRail({
             </section>
           );
         })}
-        <section className="railTemplates">
-          <div className="railTemplatesHeader">
-            <LayoutTemplate size={15} />
-            <strong>Templates</strong>
-          </div>
-          {RAIL_TEMPLATES.map((template) => (
-            <button className="railTemplateButton" key={template} type="button">
-              <span>{template}</span>
-            </button>
-          ))}
-        </section>
         {groupedSteps.length === 0 ? (
           <div className="emptyStepList">
             <strong>No matching steps</strong>

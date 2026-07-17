@@ -216,8 +216,7 @@ label {
 }
 
 .stepGroup,
-.stepGroupBody,
-.railTemplates {
+.stepGroupBody {
   display: grid;
   gap: 7px;
 }
@@ -245,31 +244,6 @@ label {
 .stepGroupHeader small {
   color: #6d7a87;
   font-size: 11px;
-}
-
-.railTemplates {
-  margin-top: 4px;
-  padding-top: 10px;
-  border-top: 1px solid #e2e7ec;
-}
-
-.railTemplatesHeader {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: #36566f;
-  font-size: 12px;
-}
-
-.railTemplateButton {
-  justify-content: flex-start;
-  min-height: 32px;
-  border-color: #dbe7f1;
-  border-radius: 7px;
-  background: #ffffff;
-  color: #36566f;
-  font-size: 12px;
-  font-weight: 700;
 }
 
 .emptyStepList {
@@ -1110,6 +1084,82 @@ label {
   gap: 10px;
 }
 
+.workflowRunPanel,
+.runtimeResult {
+  display: grid;
+  gap: 10px;
+}
+
+.runtimeBindingGrid {
+  display: grid;
+  gap: 8px;
+}
+
+.runtimeBindingRow {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.45fr) minmax(260px, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtimeBindingRow > span {
+  overflow: hidden;
+  color: #405568;
+  font-size: 12px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtimeBindingRow input {
+  min-width: 0;
+  height: 32px;
+  border: 1px solid #cfd9e2;
+  border-radius: 7px;
+  background: #fff;
+  color: #263b4d;
+  padding: 5px 9px;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+}
+
+.runtimeBindingRow button,
+.runtimeActionBar button {
+  min-height: 30px;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.runtimeActionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.runtimeActionBar .mutedText {
+  min-width: 240px;
+  flex: 1;
+}
+
+.runtimeResult pre {
+  max-height: 150px;
+  border: 1px solid #d9e2ea;
+  border-radius: 8px;
+}
+
+.runtimeResult .runtimeSuccess {
+  border-color: rgba(31, 122, 75, 0.24);
+  background: #f5fcf8;
+  color: #17643b;
+}
+
+.runtimeResult .runtimeStderr {
+  color: #9f2d20;
+}
+
 .commandList {
   display: grid;
   align-content: start;
@@ -1515,7 +1565,8 @@ label {
 }
 
 .buildOverlay,
-.generateModeOverlay {
+.generateModeOverlay,
+.confirmationOverlay {
   position: fixed;
   inset: 0;
   z-index: 1200;
@@ -1690,7 +1741,6 @@ label {
 }
 
 :root[data-theme="dark"] .brandBlock,
-:root[data-theme="dark"] .railTemplates,
 :root[data-theme="dark"] .inspectorSection + .inspectorSection {
   border-color: var(--border-soft);
 }
@@ -1722,12 +1772,101 @@ label {
 
 :root[data-theme="dark"] .stepStats span,
 :root[data-theme="dark"] .stepGroupHeader,
-:root[data-theme="dark"] .railTemplatesHeader,
 :root[data-theme="dark"] .inspectorSectionTitle,
 :root[data-theme="dark"] .modeFieldLabel,
 :root[data-theme="dark"] .fieldBrowseButton,
 :root[data-theme="dark"] .outputActionRow button {
   color: #b7c8d8;
+}
+
+.confirmationOverlay {
+  z-index: 1300;
+}
+
+.confirmationDialog {
+  display: grid;
+  gap: 18px;
+  width: min(440px, 100%);
+  padding: 22px;
+  border: 1px solid #c9d8e6;
+  border-radius: 8px;
+  background: #ffffff;
+  box-shadow: 0 18px 44px rgba(28, 54, 78, 0.24);
+}
+
+.confirmationDialogCopy {
+  display: grid;
+  gap: 7px;
+}
+
+.confirmationDialogCopy > span {
+  color: #9f4a31;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.confirmationDialogCopy h2 {
+  margin: 0;
+  color: #1f3347;
+  font-size: 18px;
+}
+
+.confirmationDialogCopy p {
+  margin: 0;
+  color: #647586;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.confirmationDialogActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid #dbe4ec;
+}
+
+.confirmationDialogActions button {
+  min-height: 34px;
+  padding: 7px 14px;
+  border-radius: 6px;
+}
+
+.dangerButton {
+  border-color: #b94732;
+  background: #c6533d;
+  color: #ffffff;
+}
+
+.dangerButton:hover {
+  background: #ad402e;
+}
+
+:root[data-theme="dark"] .runtimeBindingRow > span {
+  color: #b7c7d5;
+}
+
+:root[data-theme="dark"] .runtimeBindingRow input {
+  border-color: #405263;
+  background: #18232d;
+  color: #e0e8ef;
+}
+
+:root[data-theme="dark"] .runtimeResult .runtimeSuccess {
+  border-color: rgba(79, 184, 127, 0.3);
+  background: rgba(31, 122, 75, 0.12);
+  color: #82d8a9;
+}
+
+@media (max-width: 980px) {
+  .runtimeBindingRow {
+    grid-template-columns: 1fr auto;
+  }
+
+  .runtimeBindingRow > span {
+    grid-column: 1 / -1;
+  }
 }
 
 :root[data-theme="dark"] .stepCard:hover,
@@ -1854,23 +1993,27 @@ label {
 }
 
 :root[data-theme="dark"] .buildOverlay,
-:root[data-theme="dark"] .generateModeOverlay {
+:root[data-theme="dark"] .generateModeOverlay,
+:root[data-theme="dark"] .confirmationOverlay {
   background: rgba(10, 13, 18, 0.8);
 }
 
 :root[data-theme="dark"] .buildProgressPanel,
-:root[data-theme="dark"] .generateModeDialog {
+:root[data-theme="dark"] .generateModeDialog,
+:root[data-theme="dark"] .confirmationDialog {
   border-color: var(--border);
   background: var(--panel-bg);
 }
 
 :root[data-theme="dark"] .generateModeHeader h2,
-:root[data-theme="dark"] .generateModeChoice strong {
+:root[data-theme="dark"] .generateModeChoice strong,
+:root[data-theme="dark"] .confirmationDialogCopy h2 {
   color: var(--text-main);
 }
 
 :root[data-theme="dark"] .generateModeEyebrow,
-:root[data-theme="dark"] .generateModeChoice small {
+:root[data-theme="dark"] .generateModeChoice small,
+:root[data-theme="dark"] .confirmationDialogCopy p {
   color: var(--text-muted);
 }
 
@@ -1893,6 +2036,10 @@ label {
 }
 
 :root[data-theme="dark"] .generateModeActions {
+  border-color: var(--border-soft);
+}
+
+:root[data-theme="dark"] .confirmationDialogActions {
   border-color: var(--border-soft);
 }
 

@@ -1,9 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { addEdge, useEdgesState, useNodesState, type Connection } from "@xyflow/react";
 import {
   FileUp,
   FileCode2,
-  FileX,
   FolderX,
   Home,
   LayoutGrid,
@@ -27,6 +27,7 @@ import {
 import { StepInspector } from "../components/workflow/StepInspector";
 import { StepRail } from "../components/workflow/StepRail";
 import { WorkflowCanvas } from "../components/workflow/WorkflowCanvas";
+import { WorkflowRunPanel } from "../components/workflow/WorkflowRunPanel";
 import {
   initialSelectedWorkflowNodeId,
   initialWorkflowNodes,
@@ -35,9 +36,12 @@ import { STEP_BY_KIND, STEP_DEFINITIONS } from "../steps";
 import type {
   ExecutionMode,
   GeneratedProjectResult,
+  RuntimeFileBinding,
+  RuntimeOutputRequest,
   StepDefinition,
   Workflow,
   WorkflowEdge,
+  WorkflowExecutionResult,
   WorkflowNode,
 } from "../types";
 import { MoreMenu } from "../components/MoreMenu";
@@ -88,6 +92,20 @@ type WorkflowPageProps = {
 
 type GenerateOutputMode = "source" | "executable";
 
+type GenerateProgressEvent = {
+  buildId: string;
+  progress: number;
+  phase: string;
+  detail: string;
+};
+
+type ConfirmationDialogState = {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  tone: "primary" | "danger";
+};
+
 export function WorkflowPage({
   isActive,
   launchIntent,
@@ -106,6 +124,11 @@ export function WorkflowPage({
   const [executionMode, setExecutionMode] = useState<ExecutionMode>("single-step");
   const [outputDirectory, setOutputDirectory] = useState("");
   const [generatedFiles, setGeneratedFiles] = useState<string[]>([]);
+  const [generatedProjectRoot, setGeneratedProjectRoot] = useState("");
+  const [runtimePaths, setRuntimePaths] = useState<Record<string, string>>({});
+  const [generatedExecutablePath, setGeneratedExecutablePath] = useState("");
+  const [lastBuiltFingerprint, setLastBuiltFingerprint] = useState("");
+  const [executionResult, setExecutionResult] = useState<WorkflowExecutionResult | null>(null);
   const [status, setStatus] = useState("Workflow studio ready.");
   const [statusTone, setStatusTone] = useState<"neutral" | "success" | "error">("neutral");
   const [statusHistory, setStatusHistory] = useState<string[]>(["Workflow studio ready."]);
@@ -113,6 +136,8 @@ export function WorkflowPage({
   const [isBusy, setIsBusy] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generateProgress, setGenerateProgress] = useState(0);
+  const [generatePhase, setGeneratePhase] = useState("Waiting to start");
+  const [generateDetail, setGenerateDetail] = useState("Preparing the build request.");
   const [isGenerateModeOpen, setIsGenerateModeOpen] = useState(false);
   const [selectedGenerateMode, setSelectedGenerateMode] = useState<GenerateOutputMode>("executable");
   const [activeGenerateMode, setActiveGenerateMode] = useState<GenerateOutputMode>("executable");
@@ -131,34 +156,9 @@ export function WorkflowPage({
   const [hasWorkflowFile, setHasWorkflowFile] = useState(false);
   const [isCanvasLocked, setIsCanvasLocked] = useState(false);
   const [historyAvailability, setHistoryAvailability] = useState({ canUndo: false, canRedo: false });
+  const [fitViewRequest, setFitViewRequest] = useState(0);
+  const [confirmationDialog, setConfirmationDialog] = useState<ConfirmationDialogState | null>(null);
   const deferredStepFilter = useDeferredValue(stepFilter);
-
-  useEffect(() => {
-    if (!isGenerating) {
-      setGenerateProgress(0);
-      return;
-    }
-
-    setGenerateProgress(8);
-    const timer = window.setInterval(() => {
-      setGenerateProgress((current) => {
-        if (current >= 92) return current;
-        const increment = current < 45 ? 4 : current < 75 ? 2 : 1;
-        return Math.min(92, current + increment);
-      });
-    }, 450);
-    return () => window.clearInterval(timer);
-  }, [isGenerating]);
-
-  const generatePhase = activeGenerateMode === "source"
-    ? "Writing source project files"
-    : generateProgress < 28
-      ? "Preparing generated sources"
-      : generateProgress < 58
-        ? "Configuring CMake project"
-        : generateProgress < 84
-          ? "Compiling executable with Ninja"
-          : "Finalizing output files";
 
   const flowSurfaceRef = useRef<HTMLDivElement>(null!);
   const flowInstanceRef = useRef<import("@xyflow/react").ReactFlowInstance<
@@ -171,6 +171,46 @@ export function WorkflowPage({
   const redoStackRef = useRef<WorkflowSnapshot[]>([]);
   const isApplyingHistoryRef = useRef(false);
   const lastSnapshotRef = useRef<WorkflowSnapshot | null>(null);
+  const confirmationResolverRef = useRef<((confirmed: boolean) => void) | null>(null);
+
+  const requestConfirmation = (dialog: ConfirmationDialogState): Promise<boolean> =>
+    new Promise((resolve) => {
+      confirmationResolverRef.current = resolve;
+      setConfirmationDialog(dialog);
+    });
+
+  const resolveConfirmation = (confirmed: boolean) => {
+    const resolve = confirmationResolverRef.current;
+    confirmationResolverRef.current = null;
+    setConfirmationDialog(null);
+    resolve?.(confirmed);
+  };
+
+  useEffect(
+    () => () => {
+      confirmationResolverRef.current?.(false);
+      confirmationResolverRef.current = null;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (fitViewRequest === 0) return;
+
+    let secondFrame = 0;
+    const firstFrame = window.requestAnimationFrame(() => {
+      secondFrame = window.requestAnimationFrame(() => {
+        flowInstanceRef.current?.fitView({ padding: 0.12, minZoom: 0.55, maxZoom: 1.6 });
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(firstFrame);
+      if (secondFrame) {
+        window.cancelAnimationFrame(secondFrame);
+      }
+    };
+  }, [fitViewRequest]);
 
   const connectionAssignments = useMemo(() => buildConnectionAssignments(nodes, edges), [nodes, edges]);
   const effectiveNodes = useMemo(
@@ -188,6 +228,44 @@ export function WorkflowPage({
   const currentWorkflow = useMemo(
     () => toWorkflow(effectiveNodes, edges, executionMode, { projectName, outputDirectory }),
     [effectiveNodes, edges, executionMode, outputDirectory, projectName],
+  );
+  const workflowFingerprint = useMemo(
+    () =>
+      JSON.stringify({
+        projectName,
+        workflow: serializeWorkflowContent({ nodes: effectiveNodes, edges, executionMode }),
+      }),
+    [effectiveNodes, edges, executionMode, projectName],
+  );
+  const runtimeInputs = useMemo<RuntimeFileBinding[]>(
+    () =>
+      effectiveNodes
+        .filter((node) => node.data.kind === "input")
+        .map((node) => ({
+          nodeId: node.id,
+          label: node.data.label,
+          order: Number.parseInt(node.data.params.order || "0", 10) || 0,
+          example: node.data.params.example || "",
+        }))
+        .sort((left, right) => left.order - right.order || left.label.localeCompare(right.label)),
+    [effectiveNodes],
+  );
+  const runtimeOutputs = useMemo<RuntimeFileBinding[]>(
+    () =>
+      effectiveNodes
+        .filter(
+          (node) =>
+            node.data.kind === "output" &&
+            (node.data.params.target || "cli") === "cli",
+        )
+        .map((node) => ({
+          nodeId: node.id,
+          label: node.data.label,
+          order: Number.parseInt(node.data.params.order || "0", 10) || 0,
+          example: node.data.params.example || "",
+        }))
+        .sort((left, right) => left.order - right.order || left.label.localeCompare(right.label)),
+    [effectiveNodes],
   );
   const selectedNode = useMemo(
     () => (selectedEdgeId ? undefined : nodes.find((node) => node.id === selectedId) ?? nodes[0]),
@@ -226,6 +304,17 @@ export function WorkflowPage({
     }
     return "";
   }, [outputDirectory, hasWorkflowFile, workflowPath]);
+
+  useEffect(() => {
+    const bindings = [...runtimeInputs, ...runtimeOutputs];
+    setRuntimePaths((current) =>
+      Object.fromEntries(bindings.map((binding) => [binding.nodeId, current[binding.nodeId] ?? ""])),
+    );
+  }, [runtimeInputs, runtimeOutputs]);
+
+  useEffect(() => {
+    setExecutionResult(null);
+  }, [workflowFingerprint]);
 
   const setFeedback = (message: string, tone: "neutral" | "success" | "error" = "neutral") => {
     setStatus(message);
@@ -804,8 +893,13 @@ export function WorkflowPage({
     setProjectName("firmwareflow-project");
     setExecutionMode("single-step");
     setOutputDirectory("");
+    setGeneratedExecutablePath("");
+    setGeneratedProjectRoot("");
+    setLastBuiltFingerprint("");
+    setExecutionResult(null);
     setHasWorkflowFile(false);
     setIsWorkflowDirty(false);
+    setFitViewRequest((current) => current + 1);
     setFeedback("Workflow reset to the default Input / Output layout.", "success");
   };
 
@@ -829,8 +923,13 @@ export function WorkflowPage({
     setWorkflowPath(`${templateId}.ffc`);
     setProjectName(templateId);
     setOutputDirectory("");
+    setGeneratedExecutablePath("");
+    setGeneratedProjectRoot("");
+    setLastBuiltFingerprint("");
+    setExecutionResult(null);
     setHasWorkflowFile(false);
     setIsWorkflowDirty(true);
+    setFitViewRequest((current) => current + 1);
     setFeedback("Workflow template applied.", "success");
   };
 
@@ -864,7 +963,8 @@ export function WorkflowPage({
     });
   };
 
-  const generate = async (outputMode: GenerateOutputMode) => {
+  const generate = async (outputMode: GenerateOutputMode): Promise<GeneratedProjectResult | null> => {
+    let generatedResult: GeneratedProjectResult | null = null;
     setActiveGenerateMode(outputMode);
     await withBusy(async () => {
       if (hasWorkflowFile && isWorkflowDirtyRef.current) {
@@ -910,10 +1010,22 @@ export function WorkflowPage({
           ...currentWorkflow,
           settings: { ...currentWorkflow.settings, outputDirectory: resolvedOutputDirectory },
         };
+        const buildId = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        setGenerateProgress(0);
+        setGeneratePhase("Starting build");
+        setGenerateDetail("Sending the current workflow to the build process.");
         setIsGenerating(true);
         let result: GeneratedProjectResult;
+        let unlisten = () => {};
         try {
+          unlisten = await listen<GenerateProgressEvent>("generate-progress", (event) => {
+            if (event.payload.buildId !== buildId) return;
+            setGenerateProgress(event.payload.progress);
+            setGeneratePhase(event.payload.phase);
+            setGenerateDetail(event.payload.detail);
+          });
           result = await invoke<GeneratedProjectResult>("generate_project", {
+            buildId,
             workflow: workflowForGenerate,
             projectName,
             outputDir: resolvedOutputDirectory,
@@ -923,11 +1035,21 @@ export function WorkflowPage({
             outputMode,
           });
           setGenerateProgress(100);
-          await new Promise((resolve) => window.setTimeout(resolve, 220));
+          setGeneratePhase("Build completed");
+          setGenerateDetail("The requested project output is ready.");
+          await new Promise((resolve) => window.setTimeout(resolve, 350));
         } finally {
+          unlisten();
           setIsGenerating(false);
         }
         setGeneratedFiles(result.generated_files);
+        setGeneratedProjectRoot(result.project_root);
+        generatedResult = result;
+        if (outputMode === "executable") {
+          const executable = result.generated_files.find((file) => file.toLowerCase().endsWith(".exe")) ?? "";
+          setGeneratedExecutablePath(executable);
+          setLastBuiltFingerprint(workflowFingerprint);
+        }
         const buildLogLines = result.log.split(/\r?\n/).filter(Boolean);
         setStatusHistory((current) => [...buildLogLines, ...current].slice(0, 80));
         publishRecentProject(
@@ -955,10 +1077,18 @@ export function WorkflowPage({
         await runGenerate(false);
       } catch (error) {
         const message = String(error);
-        if (
-          message.includes("already exists and is not empty") &&
-          window.confirm("The target folder is not empty. Overwrite existing files?")
-        ) {
+        if (message.includes("already exists and is not empty")) {
+          const shouldOverwrite = await requestConfirmation({
+            title: "Overwrite generated project?",
+            message:
+              "The target folder already contains files. Continuing will remove the existing generated project folder and create it again.",
+            confirmLabel: "Overwrite",
+            tone: "danger",
+          });
+          if (!shouldOverwrite) {
+            setFeedback("Generate canceled.");
+            return;
+          }
           try {
             await runGenerate(true);
           } catch (overwriteError) {
@@ -969,6 +1099,85 @@ export function WorkflowPage({
         reportGenerateError(error);
       }
     });
+    return generatedResult;
+  };
+
+  const chooseRuntimeInput = async (binding: RuntimeFileBinding) => {
+    await withBusy(async () => {
+      try {
+        const path = await invoke<string | null>("choose_runtime_input_file", {
+          currentPath: runtimePaths[binding.nodeId] || defaultBrowseDirectory(),
+        });
+        if (path) {
+          setRuntimePaths((current) => ({ ...current, [binding.nodeId]: path }));
+        }
+      } catch (error) {
+        setFeedback(String(error), "error");
+      }
+    });
+  };
+
+  const chooseRuntimeOutput = async (binding: RuntimeFileBinding) => {
+    await withBusy(async () => {
+      try {
+        const suggestedName = binding.example
+          ? binding.example.replace(/^.*[\\/]/, "")
+          : `${binding.label.replace(/[^a-zA-Z0-9_-]+/g, "_")}.hex`;
+        const path = await invoke<string | null>("choose_runtime_output_file", {
+          currentPath: runtimePaths[binding.nodeId] || undefined,
+          suggestedName,
+          initialDirectory: effectiveOutputDirectory || defaultBrowseDirectory(),
+        });
+        if (path) {
+          setRuntimePaths((current) => ({ ...current, [binding.nodeId]: path }));
+        }
+      } catch (error) {
+        setFeedback(String(error), "error");
+      }
+    });
+  };
+
+  const runGeneratedExecutable = async (executablePath: string) => {
+    await withBusy(async () => {
+      const inputPaths = runtimeInputs.map((binding) => runtimePaths[binding.nodeId]?.trim() ?? "");
+      const outputRequests: RuntimeOutputRequest[] = runtimeOutputs.map((binding) => ({
+        node_id: binding.nodeId,
+        label: binding.label,
+        path: runtimePaths[binding.nodeId]?.trim() ?? "",
+      }));
+      try {
+        const result = await invoke<WorkflowExecutionResult>("run_generated_executable", {
+          executablePath,
+          inputPaths,
+          outputRequests,
+        });
+        setExecutionResult(result);
+        const resultLines = [
+          `> ${result.command}`,
+          `Exit code: ${result.exit_code ?? "unavailable"}`,
+          ...result.stdout.split(/\r?\n/).filter(Boolean),
+          ...result.stderr.split(/\r?\n/).filter(Boolean),
+        ];
+        setStatusHistory((current) => [...resultLines, ...current].slice(0, 80));
+        setFeedback(
+          result.success
+            ? "Workflow execution completed and all output files were created."
+            : "Workflow execution did not create all expected outputs. See Run Workflow for details.",
+          result.success ? "success" : "error",
+        );
+      } catch (error) {
+        setExecutionResult(null);
+        setFeedback(String(error), "error");
+      }
+    });
+  };
+
+  const buildAndRunWorkflow = async () => {
+    const result = await generate("executable");
+    const executable = result?.generated_files.find((file) => file.toLowerCase().endsWith(".exe"));
+    if (executable) {
+      await runGeneratedExecutable(executable);
+    }
   };
 
   const loadWorkflowFromPath = async (path: string) => {
@@ -989,7 +1198,12 @@ export function WorkflowPage({
     setProjectName(nextProjectName);
     setExecutionMode(next.executionMode);
     setGeneratedFiles([]);
+    setGeneratedProjectRoot("");
+    setGeneratedExecutablePath("");
+    setLastBuiltFingerprint("");
+    setExecutionResult(null);
     setIsWorkflowDirty(false);
+    setFitViewRequest((current) => current + 1);
     publishRecentProject(path, [], next.nodes, next.edges, next.executionMode, nextOutputDirectory, nextProjectName);
     setFeedback(`Loaded workflow from ${path}.`, "success");
   };
@@ -1003,10 +1217,37 @@ export function WorkflowPage({
     await loadWorkflowFromPath(path);
   };
 
-  const load = async () => {
+  const importWorkflowLayout = async () => {
     await withBusy(async () => {
       try {
-        await loadWorkflowFromDialog();
+        const path = await invoke<string | null>("choose_workflow_file_for_open");
+        if (!path) {
+          setFeedback("Import canceled.");
+          return;
+        }
+        if (!window.confirm(t("confirmImportWorkflow"))) {
+          setFeedback("Import canceled.");
+          return;
+        }
+
+        const workflow = await invoke<Workflow>("load_workflow", { path });
+        const imported = fromWorkflow(workflow);
+        startTransition(() => {
+          setNodes(imported.nodes);
+          setEdges(imported.edges);
+          setSelectedId(imported.nodes[0]?.id ?? "");
+          setSelectedEdgeId("");
+        });
+        setExecutionMode(imported.executionMode);
+        setGeneratedFiles([]);
+        setGeneratedProjectRoot("");
+        setGeneratedExecutablePath("");
+        setLastBuiltFingerprint("");
+        setExecutionResult(null);
+        setRuntimePaths({});
+        setIsWorkflowDirty(true);
+        setFitViewRequest((current) => current + 1);
+        setFeedback(`Imported workflow layout from ${path}.`, "success");
       } catch (error) {
         setFeedback(String(error), "error");
       }
@@ -1061,14 +1302,18 @@ export function WorkflowPage({
     void runLaunchIntent();
   }, [launchIntent]);
 
-  const closeWorkflowFile = () => {
-    setWorkflowPath("workflow.ffc");
-    setHasWorkflowFile(false);
-    setFeedback("Closed workflow file association.", "success");
-  };
-
   const handleRequestBackHome = () => {
     onBackHome();
+  };
+
+  const openGeneratedProjectFolder = async () => {
+    if (!generatedProjectRoot) return;
+    try {
+      await invoke("open_directory", { path: generatedProjectRoot });
+      setFeedback(`Opened output folder: ${generatedProjectRoot}`, "success");
+    } catch (error) {
+      setFeedback(String(error), "error");
+    }
   };
 
   const handleCloseProject = () => {
@@ -1158,19 +1403,16 @@ export function WorkflowPage({
               </button>
             </div>
             <div className="toolbarGroup" role="group" aria-label="Workflow file">
-              <button className="iconButton" onClick={load} title={t("openWorkflowFile")} disabled={isBusy}>
+              <button
+                className="iconButton"
+                onClick={importWorkflowLayout}
+                title={t("importWorkflowFile")}
+                disabled={isBusy || isCanvasLocked}
+              >
                 <FileUp size={18} />
               </button>
               <button className="iconButton" onClick={save} title={t("saveWorkflowFile")} disabled={isBusy}>
                 <Save size={18} />
-              </button>
-              <button
-                className="iconButton"
-                onClick={closeWorkflowFile}
-                title={t("closeWorkflowFile")}
-                disabled={isBusy || !hasWorkflowFile}
-              >
-                <FileX size={18} />
               </button>
             </div>
             <MoreMenu />
@@ -1206,6 +1448,8 @@ export function WorkflowPage({
           flowInstanceRef={flowInstanceRef}
           validationMessages={validationMessages}
           generatedFiles={generatedFiles}
+          generatedProjectRoot={generatedProjectRoot}
+          onOpenOutputFolder={() => void openGeneratedProjectFolder()}
           generateLogMessages={statusHistory}
           logPanelHeight={logPanelHeight}
           isResizingLogPanel={isResizingLogPanel}
@@ -1223,6 +1467,26 @@ export function WorkflowPage({
                   y: dragState.dropPreview.y,
                 }
               : null
+          }
+          runPanel={
+            <WorkflowRunPanel
+              inputs={runtimeInputs}
+              outputs={runtimeOutputs}
+              paths={runtimePaths}
+              executablePath={generatedExecutablePath}
+              executableIsCurrent={
+                generatedExecutablePath.length > 0 && lastBuiltFingerprint === workflowFingerprint
+              }
+              isBusy={isBusy}
+              result={executionResult}
+              onPathChange={(nodeId, path) =>
+                setRuntimePaths((current) => ({ ...current, [nodeId]: path }))
+              }
+              onBrowseInput={(binding) => void chooseRuntimeInput(binding)}
+              onBrowseOutput={(binding) => void chooseRuntimeOutput(binding)}
+              onBuildAndRun={() => void buildAndRunWorkflow()}
+              onRun={() => void runGeneratedExecutable(generatedExecutablePath)}
+            />
           }
         />
       </main>
@@ -1313,6 +1577,37 @@ export function WorkflowPage({
         </div>
       ) : null}
 
+      {confirmationDialog ? (
+        <div className="confirmationOverlay" role="presentation">
+          <section
+            className="confirmationDialog"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirmation-dialog-title"
+            aria-describedby="confirmation-dialog-message"
+          >
+            <div className="confirmationDialogCopy">
+              <span>CONFIRM ACTION</span>
+              <h2 id="confirmation-dialog-title">{confirmationDialog.title}</h2>
+              <p id="confirmation-dialog-message">{confirmationDialog.message}</p>
+            </div>
+            <div className="confirmationDialogActions">
+              <button type="button" onClick={() => resolveConfirmation(false)}>
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                className={confirmationDialog.tone === "danger" ? "dangerButton" : "primaryButton"}
+                onClick={() => resolveConfirmation(true)}
+                autoFocus
+              >
+                {confirmationDialog.confirmLabel}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+
       {isGenerating ? (
         <div className="buildOverlay" role="dialog" aria-modal="true" aria-label="Building project">
           <div className="buildProgressPanel">
@@ -1321,7 +1616,7 @@ export function WorkflowPage({
             </div>
             <div className="buildProgressCopy">
               <strong>{activeGenerateMode === "source" ? t("generatingSource") : t("buildingExecutable")}</strong>
-              <span>{generateProgress >= 100 ? "Build completed" : generatePhase}</span>
+              <span>{generatePhase}</span>
             </div>
             <span className="buildProgressValue">{generateProgress}%</span>
             <div
@@ -1333,7 +1628,7 @@ export function WorkflowPage({
             >
               <span style={{ width: `${generateProgress}%` }} />
             </div>
-            <p>{activeGenerateMode === "source" ? t("generatingSourceHint") : t("buildingExecutableHint")}</p>
+            <p>{generateDetail}</p>
           </div>
         </div>
       ) : null}
