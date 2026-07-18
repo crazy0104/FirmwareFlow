@@ -34,7 +34,7 @@ $CargoToml = Join-Path $TauriDir "Cargo.toml"
 $BundleDir = Join-Path $TauriDir "target\release\bundle"
 $ReleaseRoot = Join-Path $ScriptDir "release"
 $UpdaterPrivateKey = Join-Path $TauriDir "updater.key"
-$GitHubRepository = "crazy0104/FirmwareFlow"
+$ReleaseBaseUrl = "https://oss.peng1028.cn/Application/FirmwareFlow"
 
 # ---------------------------------------------------------------------------
 # 1. Parse version from Cargo.toml
@@ -153,7 +153,7 @@ foreach ($src in $artifacts) {
 # 6. Generate static updater manifest
 # ---------------------------------------------------------------------------
 $signatureText = (Get-Content -LiteralPath $signature.FullName -Raw).Trim()
-$downloadUrl = "https://github.com/$GitHubRepository/releases/download/v$version/$($installer.Name)"
+$downloadUrl = "$ReleaseBaseUrl/v$version/$($installer.Name)"
 $latestJson = [ordered]@{
     version = $version
     notes = $ReleaseNotes
@@ -168,6 +168,9 @@ $latestJson = [ordered]@{
 
 $latestJsonPath = Join-Path $destDir "latest.json"
 Set-Content -LiteralPath $latestJsonPath -Value $latestJson -Encoding utf8
+$rootLatestJsonPath = Join-Path $ReleaseRoot "latest.json"
+Set-Content -LiteralPath $rootLatestJsonPath -Value $latestJson -Encoding utf8
+Write-Host "  Generated: v$version/latest.json" -ForegroundColor Green
 Write-Host "  Generated: latest.json" -ForegroundColor Green
 
 Write-Host "`nRelease v$version ready at: $destDir" -ForegroundColor Cyan

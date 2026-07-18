@@ -1,6 +1,6 @@
 [package]
 name = "firmwareflow-desktop"
-version = "1.0.2"
+version = "1.0.3"
 description = "Visual firmware workflow editor"
 authors = ["Joe.Jiang"]
 edition = "2021"
