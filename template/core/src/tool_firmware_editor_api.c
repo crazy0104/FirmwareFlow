@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#define TOOL_FIRMWARE_EDITOR_SIGNATURE_REGION_MAX_SIZE (512U)
+
 struct ToolFirmwareEditorImage {
   Image image;
 };
@@ -605,6 +607,62 @@ static bool api_insert_rebased(Image *destination, const Image *source,
   return true;
 }
 
+/**
+ * @brief Writes signature bytes into a fixed-size reserved image region.
+ * @param[in,out] image Target image.
+ * @param[in] signature Signature bytes to write at the region start.
+ * @param[in] signature_size Number of signature bytes.
+ * @param[in] address Region start address text.
+ * @param[in] region_size_text Reserved region length text.
+ * @param[in] fill_value_text Byte used to pad the remaining region.
+ * @param[out] error Target error buffer.
+ * @param[in] error_size Error buffer size.
+ * @return true on success.
+ */
+static bool api_embed_signature(Image *image, const uint8_t *signature,
+                                size_t signature_size, const char *address,
+                                const char *region_size_text,
+                                const char *fill_value_text, char *error,
+                                size_t error_size) {
+  uint8_t region[TOOL_FIRMWARE_EDITOR_SIGNATURE_REGION_MAX_SIZE];
+  uint32_t insert_address = 0U;
+  uint32_t region_size = 0U;
+  uint32_t fill_value = 0U;
+
+  if ((image == NULL) || (signature == NULL) || (signature_size == 0U)) {
+    api_set_error(error, error_size,
+                  "Signature embedding arguments are invalid.");
+    return false;
+  }
+  if (!api_parse_u32(address, &insert_address) ||
+      !api_parse_u32(region_size_text, &region_size) ||
+      !api_parse_u32(fill_value_text, &fill_value)) {
+    api_set_error(error, error_size,
+                  "Signature region address, size, or fill byte is invalid.");
+    return false;
+  }
+  if ((region_size == 0U) || (region_size > sizeof(region))) {
+    api_set_error(error, error_size,
+                  "Signature region size must be between 1 and 512 bytes.");
+    return false;
+  }
+  if (fill_value > 0xFFU) {
+    api_set_error(error, error_size,
+                  "Signature region fill byte exceeds 0xFF.");
+    return false;
+  }
+  if (signature_size > (size_t)region_size) {
+    api_set_error(error, error_size,
+                  "Signature is larger than the reserved region.");
+    return false;
+  }
+
+  memset(region, (int)fill_value, (size_t)region_size);
+  memcpy(region, signature, signature_size);
+  return image_write(image, insert_address, region, (size_t)region_size, error,
+                     error_size);
+}
+
 const char *tool_firmware_editor_version(void) {
   return TOOL_FIRMWARE_EDITOR_VERSION;
 }
@@ -1031,6 +1089,20 @@ int tool_firmware_editor_image_insert_bytes(ToolFirmwareEditorImage *image,
 
   return image_write(&image->image, insert_address, data, data_size, error,
                      error_size)
+             ? 0
+             : 1;
+}
+
+int tool_firmware_editor_image_embed_signature(
+    ToolFirmwareEditorImage *image, const uint8_t *signature,
+    size_t signature_size, const char *address, const char *region_size,
+    const char *fill_value, char *error, size_t error_size) {
+  if (image == NULL) {
+    api_set_error(error, error_size, "Image handle is invalid.");
+    return 1;
+  }
+  return api_embed_signature(&image->image, signature, signature_size, address,
+                             region_size, fill_value, error, error_size)
              ? 0
              : 1;
 }
@@ -1568,5 +1640,38 @@ int tool_firmware_editor_insert_file(const char *base_file,
 done:
   image_free(&primary);
   image_free(&secondary);
+  return status;
+}
+
+int tool_firmware_editor_embed_signature_file(
+    const char *base_file, const char *signature_file, const char *address,
+    const char *region_size, const char *fill_value, const char *output,
+    char *error, size_t error_size) {
+  Image image;
+  InputSpec input;
+  OutputSpec out;
+  uint8_t signature[RSA_MAX_MODULUS_LEN];
+  uint32_t signature_length = 0U;
+  int status = 1;
+
+  (void)image_init(&image);
+  if (!api_prepare_input(base_file, NULL, &input, error, error_size) ||
+      !api_prepare_output(output, &out, error, error_size)) {
+    api_set_error(error, error_size,
+                  "Signature embedding file arguments are invalid.");
+    goto done;
+  }
+  if (!image_load_file(&input, &image, error, error_size) ||
+      !crypto_load_signature_file(signature_file, signature,
+                                  sizeof(signature), &signature_length, error,
+                                  error_size) ||
+      !api_embed_signature(&image, signature, signature_length, address,
+                           region_size, fill_value, error, error_size)) {
+    goto done;
+  }
+  status = api_write_output(&image, &out, error, error_size);
+
+done:
+  image_free(&image);
   return status;
 }

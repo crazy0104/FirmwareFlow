@@ -14,7 +14,13 @@ const STEP_GROUPS: Array<{
   {
     id: "security",
     title: "Security",
-    kinds: ["rsa-sign-pkcs1-v15", "rsa-sign-pss", "rsa-verify-pkcs1-v15", "rsa-verify-pss"],
+    kinds: [
+      "rsa-sign-pkcs1-v15",
+      "rsa-sign-pss",
+      "rsa-verify-pkcs1-v15",
+      "rsa-verify-pss",
+      "embed-signature",
+    ],
   },
 ];
 

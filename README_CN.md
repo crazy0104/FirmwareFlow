@@ -75,7 +75,7 @@ npm run tauri:build
 - 使用“分享副本”导出不含本机绝对路径和明文密钥的 `.ffc` 文件。
 - 通过工具栏保存或加载 `.ffc` 工程文件，文件内容仍为 JSON。
 
-当前步骤库包括 fill、crc、delete、sha256、sha256-bin、RSA PKCS#1 v1.5 签名、RSA-PSS 签名、RSA PKCS#1 v1.5 验证、RSA-PSS 验证、AES-CMAC、HMAC-SHA256、AES-CTR、AES-CBC、AES-ECB、insert 和 merge。
+当前步骤库包括 fill、crc、delete、sha256、sha256-bin、RSA PKCS#1 v1.5 签名、RSA-PSS 签名、RSA PKCS#1 v1.5 验证、RSA-PSS 验证、签名写回、AES-CMAC、HMAC-SHA256、AES-CTR、AES-CBC、AES-ECB、insert 和 merge。
 
 加密步骤说明：
 
@@ -83,3 +83,4 @@ npm run tauri:build
 - AES-CTR 输入和输出均为原始二进制数据。
 - AES-CBC 和 AES-ECB 使用块对齐的二进制数据，不进行填充。
 - AES 密钥和 AES-CTR IV 使用十六进制文本。AES 密钥必须为 16、24 或 32 字节，AES-CTR IV 必须为 16 字节。
+- Embed Signature 将签名写入固件保留区起始位置，并使用配置的填充值补齐剩余空间；该步骤不会自动验签。

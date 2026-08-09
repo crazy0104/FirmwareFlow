@@ -46,10 +46,13 @@ AES Key and IV use hexadecimal text without the `0x` prefix.
 | RSA PSS | RSA-PSS signature over SHA256 digest | PEM private key path or connection variable |
 | RSA Verify v1.5 | Verify a PKCS#1 v1.5 signature with the public key; the run fails when invalid | PEM public key path or connection variable |
 | RSA Verify PSS | Verify an RSA-PSS signature with the public key; the run fails when invalid | PEM public key path or connection variable |
+| Embed Signature | Write a signature into a fixed-size reserved firmware region | Address, Size, Fill Byte |
 
 It is recommended to use a separate Input node to pass the private key path, with the Loader set to `variable`. Do not put production private keys into templates or public `.ffc` files.
 
 Verify steps produce no new file: an invalid signature aborts the workflow with a non-zero exit status, which makes them a natural gate in pipelines and CI. Public keys load from PEM/DER as well as OpenSSL text dumps.
+
+Embed Signature only writes the signature at the start of the reserved region and performs no automatic verification; it pads the remaining bytes with Fill Byte. The region must be 1–512 bytes and cannot be smaller than the signature. Exclude the signature region from Hash Range so embedding does not change the signed digest.
 
 ## Common Data Flows
 
@@ -67,15 +70,12 @@ App Input ──┘
 Input → Fill → CRC32 → Output
 ```
 
-### RSA Signing and Verification
+### RSA Signing and Embedding
 
 ```text
-Firmware Input ─┐
-                ├─ RSA Sign ── Signature Output
-Private Key ────┘      │
-Firmware Input ────────┤
-                       ├─ RSA Verify (aborts on invalid signature)
-Public Key ────────────┘
+Firmware Input ─┬─ RSA Sign ── Signature ─┐
+Private Key ────┘                         ├─ Embed Signature ── Signed Firmware
+Firmware Input ───────────────────────────┘
 ```
 
 ### AES Encryption

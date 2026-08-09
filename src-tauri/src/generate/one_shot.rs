@@ -498,6 +498,41 @@ fn build_one_shot_step_block(
             writeln!(code, "    owned_binary_output = NULL;").ok();
             writeln!(code, "  }}").ok();
         }
+        "embed-signature" => {
+            emit_resolved_step_input(
+                code,
+                function_prefix,
+                &step_param(node, "base"),
+                "resolved_base",
+            );
+            emit_resolved_step_input(
+                code,
+                function_prefix,
+                &step_param(node, "signature"),
+                "resolved_insert",
+            );
+            writeln!(
+                code,
+                "  if (!{0}_resolve_image_source(resolved_base, NULL, &runtime, &current_image, &source_artifact, &owned_image, error, sizeof(error))) {{",
+                function_prefix
+            ).ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_binary_source(resolved_insert, &runtime, &current_bytes, &current_size, NULL, &owned_bytes, error, sizeof(error))) {{",
+                function_prefix
+            ).ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  status = tool_firmware_editor_image_embed_signature(current_image, current_bytes, current_size, \"{0}\", \"{1}\", \"{2}\", error, sizeof(error));",
+                escape_c_string(&step_param(node, "address")),
+                escape_c_string(&step_param(node, "size")),
+                escape_c_string(&step_param(node, "fill"))
+            ).ok();
+        }
         "insert" => {
             emit_resolved_step_input(
                 code,

@@ -419,6 +419,44 @@ fn write_step_block(
             };
             writeln!(code, "{call}").ok();
         }
+        "embed-signature" => {
+            writeln!(
+                code,
+                "  if (!{0}_resolve_input(i_options, \"{1}\", s_previous_output, &resolved_base, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "base"))
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_value(i_options, \"{1}\", &resolved_insert, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "signature"))
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_prepare_output(i_options, \"{1}\", \"{2}\", &resolved_output, &owned_output, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&output_param),
+                escape_c_string(&default_output_name)
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  status = tool_firmware_editor_embed_signature_file(resolved_base, resolved_insert, \"{0}\", \"{1}\", \"{2}\", resolved_output, error, sizeof(error));",
+                escape_c_string(&step_param(node, "address")),
+                escape_c_string(&step_param(node, "size")),
+                escape_c_string(&step_param(node, "fill"))
+            )
+            .ok();
+        }
         "insert" => {
             writeln!(
                 code,

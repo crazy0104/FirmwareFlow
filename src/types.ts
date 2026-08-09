@@ -14,6 +14,7 @@ export type StepKind =
   | "rsa-sign-pss"
   | "rsa-verify-pkcs1-v15"
   | "rsa-verify-pss"
+  | "embed-signature"
   | "insert"
   | "merge"
   | "output";

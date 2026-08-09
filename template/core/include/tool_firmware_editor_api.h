@@ -367,6 +367,25 @@ TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_insert_bytes(
     const char *address, char *error, size_t error_size);
 
 /**
+ * @brief Writes signature bytes into a fixed-size in-memory image region.
+ * @details Places the signature at the region start and pads remaining bytes
+ * with the selected fill value. Regions are limited to 512 bytes.
+ * @param[in,out] image Target image handle.
+ * @param[in] signature Signature bytes to write.
+ * @param[in] signature_size Number of signature bytes.
+ * @param[in] address Reserved region start address.
+ * @param[in] region_size Reserved region size in bytes.
+ * @param[in] fill_value Byte used to pad unused region bytes.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 on success; non-zero on failure.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_embed_signature(
+    ToolFirmwareEditorImage *image, const uint8_t *signature,
+    size_t signature_size, const char *address, const char *region_size,
+    const char *fill_value, char *error, size_t error_size);
+
+/**
  * @brief Merges two input files into one output file.
  * @details Loads both files, overlays the second image on the first image, and
  * writes the merged output file.
@@ -640,6 +659,25 @@ TOOL_FIRMWARE_EDITOR_API int
 tool_firmware_editor_insert_file(const char *base_file, const char *insert_file,
                                  const char *insert_address, const char *output,
                                  char *error, size_t error_size);
+
+/**
+ * @brief Writes a signature file into a fixed-size reserved firmware region.
+ * @details Loads the base image and binary or hexadecimal signature, pads the
+ * reserved region, and writes the resulting image to the output path.
+ * @param[in] base_file Base firmware image path.
+ * @param[in] signature_file Binary or hexadecimal signature file path.
+ * @param[in] address Reserved region start address.
+ * @param[in] region_size Reserved region size in bytes.
+ * @param[in] fill_value Byte used to pad unused region bytes.
+ * @param[in] output Output firmware image path.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 on success; non-zero on failure.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_embed_signature_file(
+    const char *base_file, const char *signature_file, const char *address,
+    const char *region_size, const char *fill_value, const char *output,
+    char *error, size_t error_size);
 
 #ifdef __cplusplus
 }

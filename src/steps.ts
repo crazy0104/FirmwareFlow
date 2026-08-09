@@ -209,6 +209,27 @@ export const STEP_DEFINITIONS: StepDefinition[] = [
     ],
   },
   {
+    kind: "embed-signature",
+    label: "Embed Signature",
+    description: "Write signature bytes into a fixed-size reserved firmware region.",
+    defaults: {
+      base: "",
+      signature: "",
+      address: "0x00000400",
+      size: "256",
+      fill: "0xFF",
+      output: "",
+    },
+    fields: [
+      { key: "base", label: "Firmware", placeholder: "blank uses previous output" },
+      { key: "signature", label: "Signature Bin" },
+      { key: "address", label: "Region Address" },
+      { key: "size", label: "Region Size" },
+      { key: "fill", label: "Fill Byte" },
+      { key: "output", label: "Signed Firmware", placeholder: "blank creates temp output" },
+    ],
+  },
+  {
     kind: "insert",
     label: "Insert",
     description: "Insert another file at an address.",

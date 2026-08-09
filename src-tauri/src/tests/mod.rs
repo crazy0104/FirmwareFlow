@@ -14,7 +14,7 @@ use crate::{
     toolchain::BuildEnvironment,
 };
 use std::collections::BTreeSet;
-use std::{env, path::PathBuf};
+use std::{env, path::PathBuf, process::Command};
 
 fn workflow_node(id: &str, kind: &str, label: &str, params: &[(&str, &str)]) -> WorkflowNode {
     WorkflowNode {
@@ -39,13 +39,7 @@ fn workflow_edge(source: &str, target: &str) -> WorkflowEdge {
     }
 }
 
-fn rsa_sign_verify_workflow(
-    sign_kind: &str,
-    sign_label: &str,
-    verify_kind: &str,
-    verify_label: &str,
-    output_example: &str,
-) -> Workflow {
+fn rsa_sign_embed_workflow(sign_kind: &str, sign_label: &str, output_example: &str) -> Workflow {
     Workflow {
         version: 1,
         settings: WorkflowSettings {
@@ -76,36 +70,27 @@ fn rsa_sign_verify_workflow(
                 ],
             ),
             workflow_node(
-                "input-public-key",
-                "input",
-                "Public Key",
-                &[
-                    ("order", "2"),
-                    ("output", "PublicKey"),
-                    ("loader", "variable"),
-                    ("example", "examples/rsa_public.pem"),
-                ],
-            ),
-            workflow_node(
                 "sign",
                 sign_kind,
                 sign_label,
                 &[
                     ("input", "Input1"),
-                    ("range", "0x0000:0x00FF"),
+                    ("range", "0x0000:0x03FF"),
                     ("key", "PrivateKey"),
                     ("output", "SIGNATURE_BIN"),
                 ],
             ),
             workflow_node(
-                "verify",
-                verify_kind,
-                verify_label,
+                "embed",
+                "embed-signature",
+                "Embed Signature",
                 &[
-                    ("input", "Input1"),
-                    ("range", "0x0000:0x00FF"),
-                    ("key", "PublicKey"),
+                    ("base", "Input1"),
                     ("signature", "SIGNATURE_BIN"),
+                    ("address", "0x0400"),
+                    ("size", "512"),
+                    ("fill", "0xFF"),
+                    ("output", "SIGNED_IMAGE"),
                 ],
             ),
             workflow_node(
@@ -113,7 +98,7 @@ fn rsa_sign_verify_workflow(
                 "output",
                 "Output1",
                 &[
-                    ("input", "SIGNATURE_BIN"),
+                    ("input", "SIGNED_IMAGE"),
                     ("target", "cli"),
                     ("order", "0"),
                     ("output", "Output1"),
@@ -124,10 +109,9 @@ fn rsa_sign_verify_workflow(
         edges: vec![
             workflow_edge("input-firmware", "sign"),
             workflow_edge("input-private-key", "sign"),
-            workflow_edge("input-firmware", "verify"),
-            workflow_edge("input-public-key", "verify"),
-            workflow_edge("sign", "verify"),
-            workflow_edge("sign", "output"),
+            workflow_edge("input-firmware", "embed"),
+            workflow_edge("sign", "embed"),
+            workflow_edge("embed", "output"),
         ],
     }
 }
@@ -296,22 +280,14 @@ fn offline_toolchain_generates_representative_projects() {
         ),
         (
             "E2ERsaPss",
-            rsa_sign_verify_workflow(
-                "rsa-sign-pss",
-                "RSA-PSS",
-                "rsa-verify-pss",
-                "RSA Verify PSS",
-                "output_rsa_pss.bin",
-            ),
+            rsa_sign_embed_workflow("rsa-sign-pss", "RSA-PSS", "output_rsa_pss_signed.bin"),
         ),
         (
             "E2ERsaPkcs1",
-            rsa_sign_verify_workflow(
+            rsa_sign_embed_workflow(
                 "rsa-sign-pkcs1-v15",
                 "RSA PKCS1 v1.5",
-                "rsa-verify-pkcs1-v15",
-                "RSA Verify v1.5",
-                "output_rsa_pkcs1_v15.bin",
+                "output_rsa_pkcs1_v15_signed.bin",
             ),
         ),
         (
@@ -380,6 +356,24 @@ fn offline_toolchain_generates_representative_projects() {
             .is_file());
         assert!(project_root.join("workflow.ffc").is_file());
         assert!(!project_root.join(".build-source").exists());
+
+        if project_name.starts_with("E2ERsa") {
+            let signed_firmware = project_root.join("e2e_signed.bin");
+            let status = Command::new(project_root.join(format!("{project_name}.exe")))
+                .args([
+                    project_root.join("examples/firmware.bin"),
+                    project_root.join("examples/rsa_private.pem"),
+                    signed_firmware.clone(),
+                ])
+                .status()
+                .unwrap_or_else(|error| panic!("{project_name} execution failed: {error}"));
+            assert!(status.success(), "{project_name} returned {status}");
+
+            let signed_bytes = std::fs::read(&signed_firmware)
+                .unwrap_or_else(|error| panic!("{project_name} output read failed: {error}"));
+            assert_eq!(signed_bytes.len(), 1536);
+            assert!(signed_bytes[1280..].iter().all(|byte| *byte == 0xFFu8));
+        }
     }
 
     let mut invalid_environment = environment.clone();
@@ -998,6 +992,44 @@ fn one_shot_generation_supports_rsa_verify_steps_as_image_passthrough() {
         "verifyoneshot_remember_image_artifact(&runtime, source_artifact, resolved_output"
     ));
     assert!(main_c.contains("runtime.previous_output = resolved_input;"));
+}
+
+#[test]
+fn generation_supports_embed_signature_step() {
+    let mut workflow = Workflow {
+        version: 1,
+        settings: WorkflowSettings::default(),
+        nodes: vec![workflow_node(
+            "embed",
+            "embed-signature",
+            "Embed Signature",
+            &[
+                ("base", "firmware.bin"),
+                ("signature", "firmware.sig.bin"),
+                ("address", "0x400"),
+                ("size", "256"),
+                ("fill", "0xFF"),
+                ("output", "signed.bin"),
+            ],
+        )],
+        edges: Vec::new(),
+    };
+
+    let single_step =
+        build_single_step_main_c(&workflow, "EmbedSingleStep", &BTreeSet::new()).expect("main.c");
+    assert!(single_step.contains(
+        "tool_firmware_editor_embed_signature_file(resolved_base, resolved_insert, \"0x400\", \"256\", \"0xFF\", resolved_output, error, sizeof(error))"
+    ));
+
+    workflow.settings.execution_mode = "one-shot".to_string();
+    let one_shot =
+        build_one_shot_main_c(&workflow, "EmbedOneShot", &BTreeSet::new()).expect("main.c");
+    assert!(one_shot.contains("embedoneshot_resolve_image_source(resolved_base"));
+    assert!(one_shot.contains("embedoneshot_resolve_binary_source(resolved_insert"));
+    assert!(one_shot.contains(
+        "tool_firmware_editor_image_embed_signature(current_image, current_bytes, current_size, \"0x400\", \"256\", \"0xFF\", error, sizeof(error))"
+    ));
+    assert!(one_shot.contains("embedoneshot_remember_image_artifact"));
 }
 
 #[test]

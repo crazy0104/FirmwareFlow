@@ -9,6 +9,16 @@ export const CANVAS_NODE_WIDTH = 220;
 export const CANVAS_NODE_HEIGHT = 84;
 export const CONNECTION_COLOR = "#2364aa";
 
+function parseUnsigned32(value: string): number | null {
+  const text = value.trim();
+  if (!/^(?:0x[0-9a-f]+|[0-9a-f]+)$/i.test(text)) {
+    return null;
+  }
+  const radix = /^0x/i.test(text) || /[a-f]/i.test(text) ? 16 : 10;
+  const parsed = Number.parseInt(text.replace(/^0x/i, ""), radix);
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 0xffffffff ? parsed : null;
+}
+
 export const INPUT_FIELDS_BY_KIND: Partial<Record<StepKind, string[]>> = {
   input: [],
   fill: ["input"],
@@ -25,6 +35,7 @@ export const INPUT_FIELDS_BY_KIND: Partial<Record<StepKind, string[]>> = {
   "rsa-sign-pss": ["input", "key"],
   "rsa-verify-pkcs1-v15": ["input", "key", "signature"],
   "rsa-verify-pss": ["input", "key", "signature"],
+  "embed-signature": ["base", "signature"],
   insert: ["base", "insert"],
   merge: ["file1", "file2"],
   output: ["input"],
@@ -457,6 +468,12 @@ export function hasMissingField(
     const outgoingCount = edges.filter((edge) => edge.source === node.id).length;
     return outgoingCount === 0 && (node.data.params.output ?? "").trim().length === 0;
   }
+  if (
+    node.data.kind === "embed-signature" &&
+    ["address", "size", "fill"].includes(fieldKey)
+  ) {
+    return (node.data.params[fieldKey] ?? "").trim().length === 0;
+  }
   return false;
 }
 
@@ -514,6 +531,33 @@ export function collectValidationMessages(nodes: WorkflowNode[], edges: Workflow
         stepMessages.push(`${node.data.label}: missing ${key}`);
       }
     });
+    if (node.data.kind === "embed-signature") {
+      const addressText = (node.data.params.address ?? "").trim();
+      const sizeText = (node.data.params.size ?? "").trim();
+      const fillText = (node.data.params.fill ?? "").trim();
+      const address = parseUnsigned32(addressText);
+      const size = parseUnsigned32(sizeText);
+      const fill = parseUnsigned32(fillText);
+
+      if (addressText.length === 0) {
+        stepMessages.push(`${node.data.label}: missing address`);
+      } else if (address === null) {
+        stepMessages.push(`${node.data.label}: invalid address`);
+      }
+      if (sizeText.length === 0) {
+        stepMessages.push(`${node.data.label}: missing size`);
+      } else if (size === null || size < 1 || size > 512) {
+        stepMessages.push(`${node.data.label}: size must be between 1 and 512 bytes`);
+      }
+      if (fillText.length === 0) {
+        stepMessages.push(`${node.data.label}: missing fill byte`);
+      } else if (fill === null || fill > 0xff) {
+        stepMessages.push(`${node.data.label}: fill byte must be between 0x00 and 0xFF`);
+      }
+      if (address !== null && size !== null && size > 0 && address + size > 0x100000000) {
+        stepMessages.push(`${node.data.label}: signature region exceeds 32-bit address space`);
+      }
+    }
     if (
       !isVerificationStep &&
       outgoingCount === 0 &&

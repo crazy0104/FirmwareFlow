@@ -88,6 +88,12 @@ function getNodeSummary(data: StepData): string[] {
       params.signature ? `sig ${params.signature}` : "sig from chain",
     ];
   }
+  if (data.kind === "embed-signature") {
+    return [
+      params.address ? `at ${params.address}` : "address pending",
+      params.size ? `${params.size} bytes` : "size pending",
+    ];
+  }
   return [];
 }
 
