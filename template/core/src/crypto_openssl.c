@@ -5,6 +5,7 @@
 #include <openssl/evp.h>
 #include <openssl/macros.h>
 #include <openssl/param_build.h>
+#include <openssl/pem.h>
 #include <openssl/rsa.h>
 
 #include <limits.h>
@@ -497,6 +498,44 @@ static bool crypto_openssl_public_recover(uint8_t *out,
   return status;
 }
 
+static bool crypto_openssl_public_verify(const uint8_t *sig, uint32_t sig_len,
+                                                  const uint8_t *msg_hash,
+                                                  uint32_t hash_len,
+                                                  const rsa_pk_t *pk,
+                                                  int padding,
+                                                  const EVP_MD *md)
+{
+  EVP_PKEY *key = NULL;
+  EVP_PKEY_CTX *context = NULL;
+  bool status = false;
+
+  if ((sig == NULL) || (sig_len == 0U) || (msg_hash == NULL) ||
+      (pk == NULL)) {
+    return false;
+  }
+
+  key = crypto_openssl_build_key(CRYPTO_OPENSSL_KEY_PUBLIC, pk, NULL);
+  context = (key != NULL) ? EVP_PKEY_CTX_new(key, NULL) : NULL;
+  if ((context != NULL) && (EVP_PKEY_verify_init(context) > 0) &&
+      (EVP_PKEY_CTX_set_rsa_padding(context, padding) > 0) &&
+      ((md == NULL) || (EVP_PKEY_CTX_set_signature_md(context, md) > 0)) &&
+      ((padding != RSA_PKCS1_PSS_PADDING) ||
+       ((EVP_PKEY_CTX_set_rsa_mgf1_md(context, EVP_sha256()) > 0) &&
+        (EVP_PKEY_CTX_set_rsa_pss_saltlen(context,
+                                          RSA_PSS_SALTLEN_DIGEST) > 0))) &&
+      (EVP_PKEY_verify(context, sig, (size_t)sig_len, msg_hash,
+                       (size_t)hash_len) > 0)) {
+    status = true;
+  }
+
+  EVP_PKEY_CTX_free(context);
+  EVP_PKEY_free(key);
+  if (status != true) {
+    ERR_clear_error();
+  }
+  return status;
+}
+
 bool Crypto_Rsa_PublicEncrypt(uint8_t *out, uint32_t *out_len,
                                         const uint8_t *in, uint32_t in_len,
                                         const rsa_pk_t *pk)
@@ -549,6 +588,31 @@ bool Crypto_Rsa_Rsassa_Pss_Sign(uint8_t *sig, uint32_t *sig_len,
 
   return crypto_openssl_private_sign(sig, sig_len, msg_hash, hash_len, sk,
                                      RSA_PKCS1_PSS_PADDING, EVP_sha256());
+}
+
+bool Crypto_Rsa_Rsassa_Pkcs1_v15_Verify(
+    const uint8_t *sig, uint32_t sig_len, const uint8_t *msg_hash,
+    uint32_t hash_len, const rsa_pk_t *pk)
+{
+  if (hash_len != SHA256_DIGEST_SIZE) {
+    return false;
+  }
+
+  return crypto_openssl_public_verify(sig, sig_len, msg_hash, hash_len, pk,
+                                      RSA_PKCS1_PADDING, EVP_sha256());
+}
+
+bool Crypto_Rsa_Rsassa_Pss_Verify(const uint8_t *sig, uint32_t sig_len,
+                                            const uint8_t *msg_hash,
+                                            uint32_t hash_len,
+                                            const rsa_pk_t *pk)
+{
+  if (hash_len != SHA256_DIGEST_SIZE) {
+    return false;
+  }
+
+  return crypto_openssl_public_verify(sig, sig_len, msg_hash, hash_len, pk,
+                                      RSA_PKCS1_PSS_PADDING, EVP_sha256());
 }
 
 bool Crypto_Aes_Cmac_Calculate(const uint8_t *key, uint32_t key_len,
@@ -716,4 +780,152 @@ bool Crypto_Aes_Ecb_Crypt(const uint8_t *key, uint32_t key_len,
   return crypto_openssl_aes_block_crypt(
       crypto_openssl_aes_ecb_cipher(key_len), key, NULL, input, input_len,
       decrypt, output, output_size, actual_size);
+}
+
+static bool crypto_openssl_store_bn_right_aligned(const BIGNUM *i_bn,
+                                                  uint8_t *o_destination,
+                                                  size_t i_destination_size)
+{
+  int length = 0;
+
+  if ((i_bn == NULL) || (o_destination == NULL)) {
+    return false;
+  }
+  length = BN_num_bytes(i_bn);
+  if ((length <= 0) || ((size_t)length > i_destination_size)) {
+    return false;
+  }
+
+  memset(o_destination, 0, i_destination_size);
+  return BN_bn2binpad(i_bn, o_destination + i_destination_size - (size_t)length,
+                      length) == length;
+}
+
+static bool crypto_openssl_bn_param(const EVP_PKEY *i_key, const char *i_name,
+                                    uint8_t *o_destination,
+                                    size_t i_destination_size)
+{
+  BIGNUM *value = NULL;
+  bool status = false;
+
+  if ((i_key == NULL) || (i_name == NULL) || (o_destination == NULL)) {
+    return false;
+  }
+  if (EVP_PKEY_get_bn_param(i_key, i_name, &value) > 0) {
+    status =
+        crypto_openssl_store_bn_right_aligned(value, o_destination,
+                                              i_destination_size);
+  }
+  BN_free(value);
+  return status;
+}
+
+static EVP_PKEY *crypto_openssl_read_key_file(const char *i_path,
+                                              bool i_private)
+{
+  BIO *bio = NULL;
+  EVP_PKEY *key = NULL;
+
+  if (i_path == NULL) {
+    return NULL;
+  }
+
+  bio = BIO_new_file(i_path, "rb");
+  if (bio == NULL) {
+    return NULL;
+  }
+  key = (i_private != false)
+            ? PEM_read_bio_PrivateKey(bio, NULL, NULL, NULL)
+            : PEM_read_bio_PUBKEY(bio, NULL, NULL, NULL);
+  if ((key == NULL) && (BIO_reset(bio) >= 0)) {
+    ERR_clear_error();
+    key = (i_private != false) ? d2i_PrivateKey_bio(bio, NULL)
+                               : d2i_PUBKEY_bio(bio, NULL);
+  }
+  BIO_free(bio);
+
+  if ((key != NULL) && (EVP_PKEY_is_a(key, "RSA") <= 0)) {
+    EVP_PKEY_free(key);
+    key = NULL;
+  }
+  if (key == NULL) {
+    ERR_clear_error();
+  }
+  return key;
+}
+
+bool Crypto_Rsa_LoadPublicKey(const char *path, rsa_pk_t *key)
+{
+  EVP_PKEY *pkey = NULL;
+  int bits = 0;
+  bool status = false;
+
+  if ((path == NULL) || (key == NULL)) {
+    return false;
+  }
+
+  pkey = crypto_openssl_read_key_file(path, false);
+  if (pkey != NULL) {
+    bits = EVP_PKEY_get_bits(pkey);
+    status = (bits >= (int)RSA_MIN_MODULUS_BITS) &&
+             (bits <= (int)RSA_MAX_MODULUS_BITS) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_N, key->modulus,
+                                     sizeof(key->modulus)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_E, key->exponent,
+                                     sizeof(key->exponent));
+    if (status == true) {
+      key->bits = (uint32_t)bits;
+    }
+  }
+  EVP_PKEY_free(pkey);
+  if (status != true) {
+    ERR_clear_error();
+  }
+  return status;
+}
+
+bool Crypto_Rsa_LoadPrivateKey(const char *path, rsa_sk_t *key)
+{
+  EVP_PKEY *pkey = NULL;
+  int bits = 0;
+  bool status = false;
+
+  if ((path == NULL) || (key == NULL)) {
+    return false;
+  }
+
+  pkey = crypto_openssl_read_key_file(path, true);
+  if (pkey != NULL) {
+    bits = EVP_PKEY_get_bits(pkey);
+    status = (bits >= (int)RSA_MIN_MODULUS_BITS) &&
+             (bits <= (int)RSA_MAX_MODULUS_BITS) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_N, key->modulus,
+                                     sizeof(key->modulus)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_E,
+                                     key->public_exponet,
+                                     sizeof(key->public_exponet)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_D, key->exponent,
+                                     sizeof(key->exponent)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_FACTOR1,
+                                     key->prime1, sizeof(key->prime1)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_FACTOR2,
+                                     key->prime2, sizeof(key->prime2)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_EXPONENT1,
+                                     key->prime_exponent1,
+                                     sizeof(key->prime_exponent1)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_EXPONENT2,
+                                     key->prime_exponent2,
+                                     sizeof(key->prime_exponent2)) &&
+             crypto_openssl_bn_param(pkey, OSSL_PKEY_PARAM_RSA_COEFFICIENT1,
+                                     key->coefficient,
+                                     sizeof(key->coefficient));
+    if (status == true) {
+      key->bits = (uint32_t)bits;
+    }
+  }
+  EVP_PKEY_free(pkey);
+  if (status != true) {
+    ERR_clear_error();
+  }
+  return status;
 }

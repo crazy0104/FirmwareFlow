@@ -75,7 +75,7 @@ Installer packaging is available through `npm run tauri:bundle` when the local W
 - Use `Share Copy` to export an `.ffc` file without local absolute paths or literal keys.
 - Save or load `.ffc` project files from the toolbar. The file content remains JSON.
 
-The current step library includes fill, crc, delete, sha256, sha256-bin, RSA PKCS#1 v1.5 signing, RSA-PSS signing, AES-CMAC, HMAC-SHA256, AES-CTR, AES-CBC, AES-ECB, insert, and merge.
+The current step library includes fill, crc, delete, sha256, sha256-bin, RSA PKCS#1 v1.5 signing, RSA-PSS signing, RSA PKCS#1 v1.5 verification, RSA-PSS verification, AES-CMAC, HMAC-SHA256, AES-CTR, AES-CBC, AES-ECB, insert, and merge.
 
 Crypto step notes:
 

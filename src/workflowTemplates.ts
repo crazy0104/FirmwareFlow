@@ -145,7 +145,7 @@ export const WORKFLOW_TEMPLATE_GROUPS: WorkflowTemplateGroup[] = [
         title: "RSA PKCS#1 v1.5 Firmware Signing",
         summary: "Sign firmware with the included public test key material.",
         sections: [
-          { title: "Workflow Structure", body: ["The private key is supplied as a separate CLI input."], code: "Firmware + Private key -> RSA Sign -> Output" },
+          { title: "Workflow Structure", body: ["The private key is supplied as a separate CLI input."], code: "Firmware + Private key -> RSA Sign -> RSA Verify -> Output" },
           { title: "Security Notice", body: ["Never use the bundled demonstration key for production firmware."] },
         ],
       },
@@ -155,7 +155,7 @@ export const WORKFLOW_TEMPLATE_GROUPS: WorkflowTemplateGroup[] = [
         title: "RSA-PSS Firmware Signing",
         summary: "Generate an RSA-PSS signature with the included test key pair.",
         sections: [
-          { title: "Workflow Structure", body: ["Hashes the selected range with SHA256 before signing."], code: "Firmware + Private key -> RSA-PSS -> Output" },
+          { title: "Workflow Structure", body: ["Hashes the selected range with SHA256 before signing."], code: "Firmware + Private key -> RSA-PSS -> RSA Verify -> Output" },
           { title: "Security Notice", body: ["Replace the bundled demonstration key before production use."] },
         ],
       },
@@ -330,12 +330,20 @@ export function createWorkflowTemplate(templateId: WorkflowTemplateId): Workflow
       templateNode("tpl-private-key", "input", "Private Key", { x: 120, y: 270 }, {
         order: "1", output: "PrivateKey", loader: "variable", example: "examples/rsa_private.pem",
       }),
-      templateNode("tpl-rsa-sign", isPss ? "rsa-sign-pss" : "rsa-sign-pkcs1-v15", isPss ? "RSA-PSS" : "RSA PKCS1 v1.5", { x: 430, y: 195 }, {
+      templateNode("tpl-public-key", "input", "Public Key", { x: 120, y: 415 }, {
+        order: "2", output: "PublicKey", loader: "variable", example: "examples/rsa_public.pem",
+      }),
+      templateNode("tpl-rsa-sign", isPss ? "rsa-sign-pss" : "rsa-sign-pkcs1-v15", isPss ? "RSA-PSS" : "RSA PKCS1 v1.5", { x: 400, y: 195 }, {
         input: "Input1",
         key: "PrivateKey",
         output: "SIGNATURE_BIN",
       }),
-      templateNode("tpl-output", "output", "Output1", { x: 750, y: 195 }, {
+      templateNode("tpl-rsa-verify", isPss ? "rsa-verify-pss" : "rsa-verify-pkcs1-v15", isPss ? "RSA Verify PSS" : "RSA Verify v1.5", { x: 630, y: 195 }, {
+        input: "Input1",
+        key: "PublicKey",
+        signature: "SIGNATURE_BIN",
+      }),
+      templateNode("tpl-output", "output", "Output1", { x: 860, y: 195 }, {
         input: "SIGNATURE_BIN", order: "0", output: "Output1", example: isPss ? "output_rsa_pss.bin" : "output_rsa_pkcs1_v15.bin",
       }),
     ];
@@ -344,7 +352,10 @@ export function createWorkflowTemplate(templateId: WorkflowTemplateId): Workflow
       edges: [
         templateEdge("tpl-input", "tpl-rsa-sign", "input"),
         templateEdge("tpl-private-key", "tpl-rsa-sign", "key"),
-        templateEdge("tpl-rsa-sign", "tpl-output", "input"),
+        templateEdge("tpl-input", "tpl-rsa-verify", "input"),
+        templateEdge("tpl-public-key", "tpl-rsa-verify", "key"),
+        templateEdge("tpl-rsa-sign", "tpl-rsa-verify", "signature"),
+        templateEdge("tpl-rsa-verify", "tpl-output", "input"),
       ],
       executionMode: "one-shot",
       selectedId: "tpl-rsa-sign",

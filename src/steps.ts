@@ -183,6 +183,32 @@ export const STEP_DEFINITIONS: StepDefinition[] = [
     ],
   },
   {
+    kind: "rsa-verify-pkcs1-v15",
+    label: "RSA Verify v1.5",
+    description:
+      "Verify an RSASSA-PKCS1-v1_5 signature over a hash range. The run fails when the signature is invalid.",
+    defaults: { range: "0x00000000:0x0000FFFF", key: "", signature: "" },
+    fields: [
+      { key: "input", label: "Input", placeholder: "blank uses previous output" },
+      { key: "range", label: "Hash Range" },
+      { key: "key", label: "Public Key" },
+      { key: "signature", label: "Signature Bin", placeholder: "blank uses previous output" },
+    ],
+  },
+  {
+    kind: "rsa-verify-pss",
+    label: "RSA Verify PSS",
+    description:
+      "Verify an RSASSA-PSS signature over a hash range. The run fails when the signature is invalid.",
+    defaults: { range: "0x00000000:0x0000FFFF", key: "", signature: "" },
+    fields: [
+      { key: "input", label: "Input", placeholder: "blank uses previous output" },
+      { key: "range", label: "Hash Range" },
+      { key: "key", label: "Public Key" },
+      { key: "signature", label: "Signature Bin", placeholder: "blank uses previous output" },
+    ],
+  },
+  {
     kind: "insert",
     label: "Insert",
     description: "Insert another file at an address.",

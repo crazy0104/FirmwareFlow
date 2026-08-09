@@ -187,6 +187,55 @@ bool Crypto_Rsa_Rsassa_Pss_Sign(uint8_t *sig, uint32_t *sig_len,
                                           const rsa_sk_t *sk);
 
 /**
+ * @brief Verifies an RSASSA-PKCS1-v1_5 signature over a SHA-256 digest.
+ * @details The digest must be 32 bytes, matching the sign primitive contract.
+ * @param[in] sig Signature bytes to verify.
+ * @param[in] sig_len Signature byte length.
+ * @param[in] msg_hash Precomputed SHA-256 digest.
+ * @param[in] hash_len Digest byte length, must be SHA256_DIGEST_SIZE.
+ * @param[in] pk RSA public key.
+ * @return true when the signature is valid, otherwise false.
+ */
+bool Crypto_Rsa_Rsassa_Pkcs1_v15_Verify(
+    const uint8_t *sig, uint32_t sig_len, const uint8_t *msg_hash,
+    uint32_t hash_len, const rsa_pk_t *pk);
+
+/**
+ * @brief Verifies an RSASSA-PSS signature over a SHA-256 digest.
+ * @details Uses SHA-256 MGF1 and digest-length salt through OpenSSL EVP APIs.
+ * @param[in] sig Signature bytes to verify.
+ * @param[in] sig_len Signature byte length.
+ * @param[in] msg_hash Precomputed SHA-256 digest.
+ * @param[in] hash_len Digest byte length, must be SHA256_DIGEST_SIZE.
+ * @param[in] pk RSA public key.
+ * @return true when the signature is valid, otherwise false.
+ */
+bool Crypto_Rsa_Rsassa_Pss_Verify(const uint8_t *sig, uint32_t sig_len,
+                                            const uint8_t *msg_hash,
+                                            uint32_t hash_len,
+                                            const rsa_pk_t *pk);
+
+/**
+ * @brief Loads an RSA public key from a PEM or DER file.
+ * @details Accepts SubjectPublicKeyInfo PEM ("BEGIN PUBLIC KEY") and DER
+ * encodings through the OpenSSL decoders.
+ * @param[in] path Key file path.
+ * @param[out] key Destination RSA public key.
+ * @return true when the key is loaded successfully, otherwise false.
+ */
+bool Crypto_Rsa_LoadPublicKey(const char *path, rsa_pk_t *key);
+
+/**
+ * @brief Loads an RSA private key from a PEM or DER file.
+ * @details Accepts PKCS#8 and traditional "RSA PRIVATE KEY" PEM encodings as
+ * well as DER encodings through the OpenSSL decoders.
+ * @param[in] path Key file path.
+ * @param[out] key Destination RSA private key with CRT parameters.
+ * @return true when the key is loaded successfully, otherwise false.
+ */
+bool Crypto_Rsa_LoadPrivateKey(const char *path, rsa_sk_t *key);
+
+/**
  * @brief Calculates AES-CMAC over a byte buffer.
  * @details Accepts 128-bit, 192-bit, or 256-bit AES keys.
  * @param[in] key AES key bytes.

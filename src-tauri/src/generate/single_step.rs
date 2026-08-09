@@ -25,7 +25,7 @@ fn write_step_block(
         ext
     );
     let output_param = step_param(node, "output");
-    let previous_output_source = if node.kind == "output" {
+    let previous_output_source = if node.kind == "output" || node.kind.starts_with("rsa-verify-") {
         "resolved_input"
     } else {
         "resolved_output"
@@ -297,6 +297,67 @@ fn write_step_block(
                     "tool_firmware_editor_hmac_sha256_file"
                 } else {
                     "tool_firmware_editor_aes_cmac_file"
+                },
+                escape_c_string(&step_param(node, "range"))
+            )
+            .ok();
+        }
+        "rsa-verify-pkcs1-v15" | "rsa-verify-pss" => {
+            // Verification produces no artifact: keep resolved_output NULL so
+            // the previous output chain continues with the verified input.
+            writeln!(code, "  resolved_output = NULL;").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_input(i_options, \"{1}\", s_previous_output, &resolved_input, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "input"))
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_value(i_options, \"{1}\", &resolved_key, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "key"))
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            let signature_param = step_param(node, "signature");
+            if signature_param.trim().is_empty() {
+                writeln!(code, "  resolved_value = s_previous_output;").ok();
+            } else {
+                writeln!(
+                    code,
+                    "  if (!{0}_resolve_value(i_options, \"{1}\", &resolved_value, error, sizeof(error))) {{",
+                    function_prefix,
+                    escape_c_string(&signature_param)
+                )
+                .ok();
+                writeln!(code, "    goto done;").ok();
+                writeln!(code, "  }}").ok();
+            }
+            writeln!(
+                code,
+                "  if ((resolved_value == NULL) || (resolved_value[0] == '\\0')) {{"
+            )
+            .ok();
+            writeln!(
+                code,
+                "    (void)snprintf(error, sizeof(error), \"{} requires a signature file path or an upstream signature output.\");",
+                step_label
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  status = {0}(resolved_input, \"{1}\", resolved_key, resolved_value, error, sizeof(error));",
+                if node.kind == "rsa-verify-pss" {
+                    "tool_firmware_editor_rsa_verify_pss_file"
+                } else {
+                    "tool_firmware_editor_rsa_verify_pkcs1_v15_file"
                 },
                 escape_c_string(&step_param(node, "range"))
             )

@@ -44,8 +44,12 @@ AES Key 和 IV 使用十六进制文本，不包含 `0x` 前缀。
 |---|---|---|
 | RSA PKCS1 v1.5 | 对 SHA256 摘要进行 PKCS#1 v1.5 签名 | PEM 私钥路径或连接变量 |
 | RSA PSS | 对 SHA256 摘要进行 RSA-PSS 签名 | PEM 私钥路径或连接变量 |
+| RSA Verify v1.5 | 用公钥验证 PKCS#1 v1.5 签名，失败即终止运行 | PEM 公钥路径或连接变量 |
+| RSA Verify PSS | 用公钥验证 RSA-PSS 签名，失败即终止运行 | PEM 公钥路径或连接变量 |
 
 建议使用单独的 Input 节点传入私钥路径，并将 Loader 设置为 `variable`。不要把生产私钥放入模板或公开的 `.ffc` 文件。
+
+Verify 步骤不产生新文件：签名无效时工作流以非零状态退出，适合充当流水线或 CI 中的校验关卡。公钥支持 PEM/DER 以及 OpenSSL 文本格式。
 
 ## 常见数据流
 
@@ -63,12 +67,15 @@ App Input ──┘
 Input → Fill → CRC32 → Output
 ```
 
-### RSA 签名
+### RSA 签名与验证
 
 ```text
 Firmware Input ─┐
-                ├─ RSA Sign → Signature Output
-Private Key ────┘
+                ├─ RSA Sign ── Signature Output
+Private Key ────┘      │
+Firmware Input ────────┤
+                       ├─ RSA Verify（签名无效即终止）
+Public Key ────────────┘
 ```
 
 ### AES 加密

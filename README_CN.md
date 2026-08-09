@@ -75,7 +75,7 @@ npm run tauri:build
 - 使用“分享副本”导出不含本机绝对路径和明文密钥的 `.ffc` 文件。
 - 通过工具栏保存或加载 `.ffc` 工程文件，文件内容仍为 JSON。
 
-当前步骤库包括 fill、crc、delete、sha256、sha256-bin、RSA PKCS#1 v1.5 签名、RSA-PSS 签名、AES-CMAC、HMAC-SHA256、AES-CTR、AES-CBC、AES-ECB、insert 和 merge。
+当前步骤库包括 fill、crc、delete、sha256、sha256-bin、RSA PKCS#1 v1.5 签名、RSA-PSS 签名、RSA PKCS#1 v1.5 验证、RSA-PSS 验证、AES-CMAC、HMAC-SHA256、AES-CTR、AES-CBC、AES-ECB、insert 和 merge。
 
 加密步骤说明：
 

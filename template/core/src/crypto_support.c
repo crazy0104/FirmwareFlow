@@ -521,14 +521,73 @@ done:
   return success;
 }
 
+/**
+ * @brief Checks whether a key file uses an encoded PEM or DER format.
+ * @details Detects the "-----BEGIN" PEM marker or non-text binary content
+ * (DER). Plain text key dumps return false.
+ * @param[in] path Key file path to probe.
+ * @return true when the file should be decoded through the OpenSSL loaders.
+ */
+static bool key_file_is_pem_or_der(const char *path) {
+  FILE *file = NULL;
+  uint8_t probe[256];
+  size_t probe_length = 0U;
+  size_t index = 0U;
+  bool encoded = false;
+
+  if (path == NULL) {
+    return false;
+  }
+
+  file = fopen(path, "rb");
+  if (file == NULL) {
+    return false;
+  }
+  probe_length = fread(probe, 1U, sizeof(probe) - 1U, file);
+  (void)fclose(file);
+  probe[probe_length] = '\0';
+
+  for (index = 0U; index < probe_length; ++index) {
+    if (!isprint((unsigned char)probe[index]) &&
+        !isspace((unsigned char)probe[index])) {
+      encoded = true;
+      break;
+    }
+  }
+  if (!encoded && (probe_length >= 10U) &&
+      (strstr((const char *)probe, "-----BEGIN") != NULL)) {
+    encoded = true;
+  }
+
+  return encoded;
+}
+
 bool crypto_load_rsa_public_key(const char *path, rsa_pk_t *key, char *error,
                                 size_t error_size) {
+  if (key_file_is_pem_or_der(path)) {
+    if (Crypto_Rsa_LoadPublicKey(path, key)) {
+      return true;
+    }
+    set_error(error, error_size,
+              "Failed to decode RSA public key PEM/DER file.");
+    return false;
+  }
+
   return read_rsa_key_text(path, key, NULL, false, error, error_size);
 }
 
 bool crypto_load_rsa_private_key(const char *path, rsa_sk_t *key, char *error,
                                  size_t error_size) {
   rsa_pk_t public_key;
+
+  if (key_file_is_pem_or_der(path)) {
+    if (Crypto_Rsa_LoadPrivateKey(path, key)) {
+      return true;
+    }
+    set_error(error, error_size,
+              "Failed to decode RSA private key PEM/DER file.");
+    return false;
+  }
 
   return read_rsa_key_text(path, &public_key, key, true, error, error_size);
 }

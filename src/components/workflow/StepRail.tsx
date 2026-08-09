@@ -11,7 +11,11 @@ const STEP_GROUPS: Array<{
   { id: "image", title: "Image Operations", kinds: ["fill", "delete", "insert", "merge"] },
   { id: "checksum", title: "Checksum / Hash", kinds: ["crc", "sha256", "sha256-bin", "aes-cmac", "hmac-sha256"] },
   { id: "crypto", title: "AES", kinds: ["aes-ctr", "aes-cbc", "aes-ecb"] },
-  { id: "security", title: "Security", kinds: ["rsa-sign-pkcs1-v15", "rsa-sign-pss"] },
+  {
+    id: "security",
+    title: "Security",
+    kinds: ["rsa-sign-pkcs1-v15", "rsa-sign-pss", "rsa-verify-pkcs1-v15", "rsa-verify-pss"],
+  },
 ];
 
 export const StepRail = memo(function StepRail({

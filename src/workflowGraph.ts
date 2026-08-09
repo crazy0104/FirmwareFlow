@@ -23,6 +23,8 @@ export const INPUT_FIELDS_BY_KIND: Partial<Record<StepKind, string[]>> = {
   "aes-ecb": ["input"],
   "rsa-sign-pkcs1-v15": ["input", "key"],
   "rsa-sign-pss": ["input", "key"],
+  "rsa-verify-pkcs1-v15": ["input", "key", "signature"],
+  "rsa-verify-pss": ["input", "key", "signature"],
   insert: ["base", "insert"],
   merge: ["file1", "file2"],
   output: ["input"],
@@ -495,7 +497,12 @@ export function collectValidationMessages(nodes: WorkflowNode[], edges: Workflow
       return stepMessages;
     }
 
+    const isVerificationStep =
+      node.data.kind === "rsa-verify-pkcs1-v15" || node.data.kind === "rsa-verify-pss";
     inputKeys.forEach((key) => {
+      if (isVerificationStep && key === "signature") {
+        return; // blank signature falls back to the previous step's output
+      }
       const usesConnection = edges.some(
         (edge) =>
           edge.target === node.id &&
@@ -507,7 +514,11 @@ export function collectValidationMessages(nodes: WorkflowNode[], edges: Workflow
         stepMessages.push(`${node.data.label}: missing ${key}`);
       }
     });
-    if (outgoingCount === 0 && (node.data.params.output ?? "").trim().length === 0) {
+    if (
+      !isVerificationStep &&
+      outgoingCount === 0 &&
+      (node.data.params.output ?? "").trim().length === 0
+    ) {
       stepMessages.push(`${node.data.label}: missing output`);
     }
     return stepMessages;

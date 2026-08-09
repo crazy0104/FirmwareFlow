@@ -843,7 +843,7 @@ static int api_image_rsa_sign(const ToolFirmwareEditorImage *image,
   rsa_sk_t key;
   SHA256_HASH digest;
   uint8_t signature[RSA_MAX_MODULUS_LEN];
-  uint32_t signature_length = 0U;
+  uint32_t signature_length = (uint32_t)RSA_MAX_MODULUS_LEN;
   uint32_t range_start = 0U;
   uint32_t range_end = 0U;
   bool sign_status = false;
@@ -897,6 +897,77 @@ int tool_firmware_editor_image_rsa_sign_pss(
     size_t *actual_size, char *error, size_t error_size) {
   return api_image_rsa_sign(image, hash_range, private_key, true, output,
                             output_size, actual_size, error, error_size);
+}
+
+/**
+ * @brief Verifies an image hash range signature using RSASSA-PKCS1-v1_5 or
+ * RSASSA-PSS.
+ * @param[in] image Source image handle.
+ * @param[in] hash_range Inclusive address range for SHA256.
+ * @param[in] public_key RSA public key file path (PEM/DER or key text).
+ * @param[in] use_pss true for PSS, false for PKCS1-v1_5.
+ * @param[in] signature Signature bytes to verify.
+ * @param[in] signature_size Number of signature bytes.
+ * @param[out] error Target error buffer.
+ * @param[in] error_size Error buffer size.
+ * @return 0 when the signature is valid; non-zero otherwise.
+ */
+static int api_image_rsa_verify(const ToolFirmwareEditorImage *image,
+                                const char *hash_range, const char *public_key,
+                                bool use_pss, const uint8_t *signature,
+                                size_t signature_size, char *error,
+                                size_t error_size) {
+  rsa_pk_t key;
+  SHA256_HASH digest;
+  uint32_t range_start = 0U;
+  uint32_t range_end = 0U;
+  bool verify_status = false;
+
+  if ((image == NULL) || (signature == NULL) || (signature_size == 0U)) {
+    api_set_error(error, error_size,
+                  "RSA signature verification arguments are invalid.");
+    return 1;
+  }
+  if (!api_parse_range(hash_range, &range_start, &range_end)) {
+    api_set_error(error, error_size,
+                  "RSA signature verification range is invalid.");
+    return 1;
+  }
+  if (!crypto_sha256_image_range(&image->image, range_start, range_end, 0xFFU,
+                                 &digest, error, error_size) ||
+      !crypto_load_rsa_public_key(public_key, &key, error, error_size)) {
+    return 1;
+  }
+  verify_status =
+      use_pss
+          ? Crypto_Rsa_Rsassa_Pss_Verify(signature, (uint32_t)signature_size,
+                                         digest.bytes, sizeof(digest.bytes),
+                                         &key)
+          : Crypto_Rsa_Rsassa_Pkcs1_v15_Verify(
+                signature, (uint32_t)signature_size, digest.bytes,
+                sizeof(digest.bytes), &key);
+  if (verify_status != true) {
+    api_set_error(error, error_size, "RSA signature verification failed.");
+    return 1;
+  }
+
+  return 0;
+}
+
+int tool_firmware_editor_image_rsa_verify_pkcs1_v15(
+    const ToolFirmwareEditorImage *image, const char *hash_range,
+    const char *public_key, const uint8_t *signature, size_t signature_size,
+    char *error, size_t error_size) {
+  return api_image_rsa_verify(image, hash_range, public_key, false, signature,
+                              signature_size, error, error_size);
+}
+
+int tool_firmware_editor_image_rsa_verify_pss(
+    const ToolFirmwareEditorImage *image, const char *hash_range,
+    const char *public_key, const uint8_t *signature, size_t signature_size,
+    char *error, size_t error_size) {
+  return api_image_rsa_verify(image, hash_range, public_key, true, signature,
+                              signature_size, error, error_size);
 }
 
 int tool_firmware_editor_image_aes_cmac(
@@ -1336,7 +1407,7 @@ static int api_rsa_sign_file(const char *file, const char *hash_range,
   rsa_sk_t key;
   SHA256_HASH digest;
   uint8_t output[RSA_MAX_MODULUS_LEN];
-  uint32_t output_length = 0U;
+  uint32_t output_length = (uint32_t)RSA_MAX_MODULUS_LEN;
   uint32_t range_start = 0U;
   uint32_t range_end = 0U;
   bool sign_status = false;
@@ -1386,6 +1457,83 @@ int tool_firmware_editor_rsa_sign_pss_file(const char *file,
                                            size_t error_size) {
   return api_rsa_sign_file(file, hash_range, private_key, true, output_bin,
                            error, error_size);
+}
+
+/**
+ * @brief Verifies a file hash range signature using RSASSA-PKCS1-v1_5 or
+ * RSASSA-PSS.
+ * @param[in] file Source image file path.
+ * @param[in] hash_range Inclusive address range for SHA256.
+ * @param[in] public_key RSA public key file path (PEM/DER or key text).
+ * @param[in] use_pss true for PSS, false for PKCS1-v1_5.
+ * @param[in] signature_file Signature binary or hex text file path.
+ * @param[out] error Target error buffer.
+ * @param[in] error_size Error buffer size.
+ * @return 0 when the signature is valid; non-zero otherwise.
+ */
+static int api_rsa_verify_file(const char *file, const char *hash_range,
+                               const char *public_key, bool use_pss,
+                               const char *signature_file, char *error,
+                               size_t error_size) {
+  Image image;
+  InputSpec input;
+  rsa_pk_t key;
+  SHA256_HASH digest;
+  uint8_t signature[RSA_MAX_MODULUS_LEN];
+  uint32_t signature_length = 0U;
+  uint32_t range_start = 0U;
+  uint32_t range_end = 0U;
+  bool verify_status = false;
+  int status = 1;
+
+  (void)image_init(&image);
+  if (!api_prepare_input(file, NULL, &input, error, error_size) ||
+      !api_parse_range(hash_range, &range_start, &range_end)) {
+    api_set_error(error, error_size,
+                  "RSA signature verification arguments are invalid.");
+    goto done;
+  }
+  if (!image_load_file(&input, &image, error, error_size) ||
+      !crypto_sha256_image_range(&image, range_start, range_end, 0xFFU, &digest,
+                                 error, error_size) ||
+      !crypto_load_rsa_public_key(public_key, &key, error, error_size) ||
+      !crypto_load_signature_file(signature_file, signature,
+                                  sizeof(signature), &signature_length, error,
+                                  error_size)) {
+    goto done;
+  }
+  verify_status =
+      use_pss ? Crypto_Rsa_Rsassa_Pss_Verify(signature, signature_length,
+                                             digest.bytes, sizeof(digest.bytes),
+                                             &key)
+              : Crypto_Rsa_Rsassa_Pkcs1_v15_Verify(
+                    signature, signature_length, digest.bytes,
+                    sizeof(digest.bytes), &key);
+  if (verify_status != true) {
+    api_set_error(error, error_size, "RSA signature verification failed.");
+    goto done;
+  }
+  status = 0;
+
+done:
+  image_free(&image);
+  return status;
+}
+
+int tool_firmware_editor_rsa_verify_pkcs1_v15_file(
+    const char *file, const char *hash_range, const char *public_key,
+    const char *signature_file, char *error, size_t error_size) {
+  return api_rsa_verify_file(file, hash_range, public_key, false,
+                             signature_file, error, error_size);
+}
+
+int tool_firmware_editor_rsa_verify_pss_file(const char *file,
+                                             const char *hash_range,
+                                             const char *public_key,
+                                             const char *signature_file,
+                                             char *error, size_t error_size) {
+  return api_rsa_verify_file(file, hash_range, public_key, true, signature_file,
+                             error, error_size);
 }
 
 int tool_firmware_editor_insert_file(const char *base_file,

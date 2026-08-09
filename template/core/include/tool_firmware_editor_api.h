@@ -224,6 +224,42 @@ TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_rsa_sign_pss(
     size_t *actual_size, char *error, size_t error_size);
 
 /**
+ * @brief Verifies an in-memory image range signature with RSASSA-PKCS1-v1_5.
+ * @details Calculates SHA256 over a range and verifies the digest signature
+ * with an RSA public key.
+ * @param[in] image Source image handle.
+ * @param[in] hash_range Inclusive address range used for SHA256 calculation.
+ * @param[in] public_key RSA public key file path (PEM/DER or key text).
+ * @param[in] signature Signature bytes to verify.
+ * @param[in] signature_size Number of signature bytes.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 when the signature is valid; non-zero otherwise.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_rsa_verify_pkcs1_v15(
+    const ToolFirmwareEditorImage *image, const char *hash_range,
+    const char *public_key, const uint8_t *signature, size_t signature_size,
+    char *error, size_t error_size);
+
+/**
+ * @brief Verifies an in-memory image range signature with RSASSA-PSS.
+ * @details Calculates SHA256 over a range and verifies the digest signature
+ * with an RSA public key.
+ * @param[in] image Source image handle.
+ * @param[in] hash_range Inclusive address range used for SHA256 calculation.
+ * @param[in] public_key RSA public key file path (PEM/DER or key text).
+ * @param[in] signature Signature bytes to verify.
+ * @param[in] signature_size Number of signature bytes.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 when the signature is valid; non-zero otherwise.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_rsa_verify_pss(
+    const ToolFirmwareEditorImage *image, const char *hash_range,
+    const char *public_key, const uint8_t *signature, size_t signature_size,
+    char *error, size_t error_size);
+
+/**
  * @brief Calculates AES-CMAC over an in-memory image range.
  * @details Missing addresses in the selected range participate as 0xFF bytes.
  * @param[in] image Source image handle.
@@ -555,6 +591,38 @@ TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_rsa_sign_pkcs1_v15_file(
 TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_rsa_sign_pss_file(
     const char *file, const char *hash_range, const char *private_key,
     const char *output_bin, char *error, size_t error_size);
+
+/**
+ * @brief Verifies a file range signature with RSASSA-PKCS1-v1_5.
+ * @details Calculates SHA256 over a range and verifies the digest signature
+ * with an RSA public key.
+ * @param[in] file Input file path.
+ * @param[in] hash_range Inclusive address range used for SHA256 calculation.
+ * @param[in] public_key RSA public key file path (PEM/DER or key text).
+ * @param[in] signature_file Signature binary or hex text file path.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 when the signature is valid; non-zero otherwise.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_rsa_verify_pkcs1_v15_file(
+    const char *file, const char *hash_range, const char *public_key,
+    const char *signature_file, char *error, size_t error_size);
+
+/**
+ * @brief Verifies a file range signature with RSASSA-PSS.
+ * @details Calculates SHA256 over a range and verifies the digest signature
+ * with an RSA public key.
+ * @param[in] file Input file path.
+ * @param[in] hash_range Inclusive address range used for SHA256 calculation.
+ * @param[in] public_key RSA public key file path (PEM/DER or key text).
+ * @param[in] signature_file Signature binary or hex text file path.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 when the signature is valid; non-zero otherwise.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_rsa_verify_pss_file(
+    const char *file, const char *hash_range, const char *public_key,
+    const char *signature_file, char *error, size_t error_size);
 
 /**
  * @brief Inserts one file into another at a selected address.

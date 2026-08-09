@@ -39,6 +39,99 @@ fn workflow_edge(source: &str, target: &str) -> WorkflowEdge {
     }
 }
 
+fn rsa_sign_verify_workflow(
+    sign_kind: &str,
+    sign_label: &str,
+    verify_kind: &str,
+    verify_label: &str,
+    output_example: &str,
+) -> Workflow {
+    Workflow {
+        version: 1,
+        settings: WorkflowSettings {
+            execution_mode: "one-shot".to_string(),
+            ..WorkflowSettings::default()
+        },
+        nodes: vec![
+            workflow_node(
+                "input-firmware",
+                "input",
+                "Input1",
+                &[
+                    ("order", "0"),
+                    ("output", "Input1"),
+                    ("loader", "image"),
+                    ("example", "examples/firmware.bin"),
+                ],
+            ),
+            workflow_node(
+                "input-private-key",
+                "input",
+                "Private Key",
+                &[
+                    ("order", "1"),
+                    ("output", "PrivateKey"),
+                    ("loader", "variable"),
+                    ("example", "examples/rsa_private.pem"),
+                ],
+            ),
+            workflow_node(
+                "input-public-key",
+                "input",
+                "Public Key",
+                &[
+                    ("order", "2"),
+                    ("output", "PublicKey"),
+                    ("loader", "variable"),
+                    ("example", "examples/rsa_public.pem"),
+                ],
+            ),
+            workflow_node(
+                "sign",
+                sign_kind,
+                sign_label,
+                &[
+                    ("input", "Input1"),
+                    ("range", "0x0000:0x00FF"),
+                    ("key", "PrivateKey"),
+                    ("output", "SIGNATURE_BIN"),
+                ],
+            ),
+            workflow_node(
+                "verify",
+                verify_kind,
+                verify_label,
+                &[
+                    ("input", "Input1"),
+                    ("range", "0x0000:0x00FF"),
+                    ("key", "PublicKey"),
+                    ("signature", "SIGNATURE_BIN"),
+                ],
+            ),
+            workflow_node(
+                "output",
+                "output",
+                "Output1",
+                &[
+                    ("input", "SIGNATURE_BIN"),
+                    ("target", "cli"),
+                    ("order", "0"),
+                    ("output", "Output1"),
+                    ("example", output_example),
+                ],
+            ),
+        ],
+        edges: vec![
+            workflow_edge("input-firmware", "sign"),
+            workflow_edge("input-private-key", "sign"),
+            workflow_edge("input-firmware", "verify"),
+            workflow_edge("input-public-key", "verify"),
+            workflow_edge("sign", "verify"),
+            workflow_edge("sign", "output"),
+        ],
+    }
+}
+
 #[test]
 fn runtime_arguments_put_ordered_inputs_before_ordered_outputs() {
     let inputs = vec![
@@ -200,6 +293,26 @@ fn offline_toolchain_generates_representative_projects() {
                     workflow_edge("sha", "output"),
                 ],
             },
+        ),
+        (
+            "E2ERsaPss",
+            rsa_sign_verify_workflow(
+                "rsa-sign-pss",
+                "RSA-PSS",
+                "rsa-verify-pss",
+                "RSA Verify PSS",
+                "output_rsa_pss.bin",
+            ),
+        ),
+        (
+            "E2ERsaPkcs1",
+            rsa_sign_verify_workflow(
+                "rsa-sign-pkcs1-v15",
+                "RSA PKCS1 v1.5",
+                "rsa-verify-pkcs1-v15",
+                "RSA Verify v1.5",
+                "output_rsa_pkcs1_v15.bin",
+            ),
         ),
         (
             "E2EAesCbc",
@@ -771,6 +884,120 @@ fn one_shot_generation_supports_common_crypto_steps_as_binary_artifacts() {
     assert!(main_c.contains("tool_firmware_editor_aes_ecb_data"));
     assert!(main_c.contains("owned_bytes = owned_binary_output;"));
     assert!(main_c.contains("cryptooneshot_remember_binary_artifact"));
+}
+
+#[test]
+fn single_step_generation_supports_rsa_verify_steps() {
+    let workflow = Workflow {
+        version: 1,
+        settings: WorkflowSettings::default(),
+        nodes: vec![
+            workflow_node(
+                "verify-v15",
+                "rsa-verify-pkcs1-v15",
+                "RSA Verify v1.5",
+                &[
+                    ("input", "app.hex"),
+                    ("range", "0x0:0xF"),
+                    ("key", "public.pem"),
+                    ("signature", "app.sig.bin"),
+                ],
+            ),
+            workflow_node(
+                "verify-pss",
+                "rsa-verify-pss",
+                "RSA Verify PSS",
+                &[("range", "0x0:0xF"), ("key", "public.pem")],
+            ),
+        ],
+        edges: Vec::new(),
+    };
+
+    let main_c =
+        build_single_step_main_c(&workflow, "VerifySingleStep", &BTreeSet::new()).expect("main.c");
+
+    assert!(main_c.contains(
+        "tool_firmware_editor_rsa_verify_pkcs1_v15_file(resolved_input, \"0x0:0xF\", resolved_key, resolved_value, error, sizeof(error))"
+    ));
+    assert!(main_c.contains(
+        "tool_firmware_editor_rsa_verify_pss_file(resolved_input, \"0x0:0xF\", resolved_key, resolved_value, error, sizeof(error))"
+    ));
+    assert!(main_c.contains("resolved_output = NULL;"));
+    // Blank signature falls back to the previous output in the chain.
+    assert!(main_c.contains("resolved_value = s_previous_output;"));
+    assert!(main_c.contains("requires a signature file path or an upstream signature output."));
+    // Verification adds no artifact: the verified input stays on the chain.
+    assert!(main_c.contains(
+        "!verifysinglestep_set_previous_output(&s_previous_output, resolved_input, error, sizeof(error))"
+    ));
+}
+
+#[test]
+fn one_shot_generation_supports_rsa_verify_steps_as_image_passthrough() {
+    let workflow = Workflow {
+        version: 1,
+        settings: WorkflowSettings {
+            execution_mode: "one-shot".to_string(),
+            ..WorkflowSettings::default()
+        },
+        nodes: vec![
+            workflow_node(
+                "input-image",
+                "input",
+                "Input Image",
+                &[("order", "0"), ("output", "APP"), ("loader", "image")],
+            ),
+            workflow_node(
+                "sign",
+                "rsa-sign-pss",
+                "RSA-PSS",
+                &[
+                    ("input", "APP"),
+                    ("range", "0x0:0xF"),
+                    ("key", "PRIV"),
+                    ("output", "SIG"),
+                ],
+            ),
+            workflow_node(
+                "verify",
+                "rsa-verify-pss",
+                "RSA Verify PSS",
+                &[
+                    ("input", "APP"),
+                    ("range", "0x0:0xF"),
+                    ("key", "PUB"),
+                    ("signature", "SIG"),
+                ],
+            ),
+            workflow_node(
+                "verify-v15",
+                "rsa-verify-pkcs1-v15",
+                "RSA Verify v1.5",
+                &[("input", "APP"), ("range", "0x0:0xF"), ("key", "PUB")],
+            ),
+        ],
+        edges: Vec::new(),
+    };
+
+    let main_c =
+        build_one_shot_main_c(&workflow, "VerifyOneShot", &BTreeSet::new()).expect("main.c");
+
+    assert!(main_c.contains(
+        "tool_firmware_editor_image_rsa_verify_pss(current_image, \"0x0:0xF\", resolved_key, current_bytes, current_size, error, sizeof(error))"
+    ));
+    assert!(main_c.contains("tool_firmware_editor_image_rsa_verify_pkcs1_v15"));
+    // Signature bytes resolve through variables and the binary artifact cache.
+    assert!(main_c.contains(
+        "verifyoneshot_resolve_value(i_options, resolved_value, &resolved_value, error, sizeof(error))"
+    ));
+    assert!(main_c.contains("verifyoneshot_resolve_binary_source(resolved_value, &runtime"));
+    // Verification is transparent: the source artifact must keep its name
+    // (no re-registration) and the previous output chain continues with the
+    // verified input.
+    assert!(!main_c.contains(
+        "verifyoneshot_remember_image_artifact(&runtime, source_artifact, resolved_output"
+    ));
+    assert!(main_c.contains("runtime.previous_output = resolved_input;"));
 }
 
 #[test]

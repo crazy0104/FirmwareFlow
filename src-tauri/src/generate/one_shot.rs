@@ -112,7 +112,7 @@ fn build_one_shot_step_block(
         ext
     );
     let output_param = step_param(node, "output");
-    let previous_output_source = if node.kind == "output" {
+    let previous_output_source = if node.kind == "output" || node.kind.starts_with("rsa-verify-") {
         "resolved_input"
     } else {
         "resolved_output"
@@ -326,6 +326,63 @@ fn build_one_shot_step_block(
             writeln!(code, "    current_bytes = owned_bytes;").ok();
             writeln!(code, "    current_size = signature_size;").ok();
             writeln!(code, "  }}").ok();
+        }
+        "rsa-verify-pkcs1-v15" | "rsa-verify-pss" => {
+            // Verification produces no artifact: keep resolved_output NULL so
+            // the source artifact keeps its name and the previous output chain
+            // continues with the verified input.
+            writeln!(code, "  resolved_output = NULL;").ok();
+            emit_resolved_step_input(
+                code,
+                function_prefix,
+                &step_param(node, "input"),
+                "resolved_input",
+            );
+            writeln!(
+                code,
+                "  if (!{0}_resolve_image_source(resolved_input, NULL, &runtime, &current_image, &source_artifact, &owned_image, error, sizeof(error))) {{",
+                function_prefix
+            ).ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_value(i_options, \"{1}\", &resolved_key, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "key"))
+            ).ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            emit_resolved_step_input(
+                code,
+                function_prefix,
+                &step_param(node, "signature"),
+                "resolved_value",
+            );
+            writeln!(
+                code,
+                "  if (!{0}_resolve_value(i_options, resolved_value, &resolved_value, error, sizeof(error))) {{",
+                function_prefix
+            ).ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_binary_source(resolved_value, &runtime, &current_bytes, &current_size, NULL, &owned_bytes, error, sizeof(error))) {{",
+                function_prefix
+            ).ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  status = {0}(current_image, \"{1}\", resolved_key, current_bytes, current_size, error, sizeof(error));",
+                if node.kind == "rsa-verify-pss" {
+                    "tool_firmware_editor_image_rsa_verify_pss"
+                } else {
+                    "tool_firmware_editor_image_rsa_verify_pkcs1_v15"
+                },
+                escape_c_string(&step_param(node, "range"))
+            ).ok();
         }
         "aes-cmac" | "hmac-sha256" => {
             emit_resolved_step_input(
@@ -635,7 +692,7 @@ fn build_one_shot_step_block(
         writeln!(code, "    goto done;").ok();
         writeln!(code, "  }}").ok();
         writeln!(code, "  owned_bytes = NULL;").ok();
-    } else if node.kind != "output" {
+    } else if node.kind != "output" && !node.kind.starts_with("rsa-verify-") {
         writeln!(
             code,
             "  if (!{0}_remember_image_artifact(&runtime, source_artifact, resolved_output, current_image, error, sizeof(error))) {{",

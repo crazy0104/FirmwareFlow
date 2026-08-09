@@ -82,6 +82,12 @@ function getNodeSummary(data: StepData): string[] {
   if (data.kind === "rsa-sign-pkcs1-v15" || data.kind === "rsa-sign-pss") {
     return [params.key ? "key set" : "key missing", params.range ? `range ${params.range}` : "range pending"];
   }
+  if (data.kind === "rsa-verify-pkcs1-v15" || data.kind === "rsa-verify-pss") {
+    return [
+      params.key ? "key set" : "key missing",
+      params.signature ? `sig ${params.signature}` : "sig from chain",
+    ];
+  }
   return [];
 }
 

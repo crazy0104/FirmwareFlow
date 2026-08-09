@@ -44,8 +44,12 @@ AES Key and IV use hexadecimal text without the `0x` prefix.
 |---|---|---|
 | RSA PKCS1 v1.5 | PKCS#1 v1.5 signature over SHA256 digest | PEM private key path or connection variable |
 | RSA PSS | RSA-PSS signature over SHA256 digest | PEM private key path or connection variable |
+| RSA Verify v1.5 | Verify a PKCS#1 v1.5 signature with the public key; the run fails when invalid | PEM public key path or connection variable |
+| RSA Verify PSS | Verify an RSA-PSS signature with the public key; the run fails when invalid | PEM public key path or connection variable |
 
 It is recommended to use a separate Input node to pass the private key path, with the Loader set to `variable`. Do not put production private keys into templates or public `.ffc` files.
+
+Verify steps produce no new file: an invalid signature aborts the workflow with a non-zero exit status, which makes them a natural gate in pipelines and CI. Public keys load from PEM/DER as well as OpenSSL text dumps.
 
 ## Common Data Flows
 
@@ -63,12 +67,15 @@ App Input ──┘
 Input → Fill → CRC32 → Output
 ```
 
-### RSA Signing
+### RSA Signing and Verification
 
 ```text
 Firmware Input ─┐
-                ├─ RSA Sign → Signature Output
-Private Key ────┘
+                ├─ RSA Sign ── Signature Output
+Private Key ────┘      │
+Firmware Input ────────┤
+                       ├─ RSA Verify (aborts on invalid signature)
+Public Key ────────────┘
 ```
 
 ### AES Encryption

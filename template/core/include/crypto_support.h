@@ -17,8 +17,9 @@ typedef struct SHA256_HASH {
 } SHA256_HASH;
 
 /**
- * @brief Loads an RSA public key from a text file.
- * @param[in] path Key text file path.
+ * @brief Loads an RSA public key from a key file.
+ * @details Auto-detects PEM/DER encodings and OpenSSL-style key text dumps.
+ * @param[in] path Key file path.
  * @param[out] key Destination RSA public key.
  * @param[out] error Target error buffer.
  * @param[in] error_size Error buffer size.
@@ -28,8 +29,9 @@ bool crypto_load_rsa_public_key(const char *path, rsa_pk_t *key, char *error,
                                 size_t error_size);
 
 /**
- * @brief Loads an RSA private key from a text file.
- * @param[in] path Key text file path.
+ * @brief Loads an RSA private key from a key file.
+ * @details Auto-detects PEM/DER encodings and OpenSSL-style key text dumps.
+ * @param[in] path Key file path.
  * @param[out] key Destination RSA private key.
  * @param[out] error Target error buffer.
  * @param[in] error_size Error buffer size.

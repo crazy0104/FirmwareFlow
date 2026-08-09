@@ -12,6 +12,8 @@ export type StepKind =
   | "aes-ecb"
   | "rsa-sign-pkcs1-v15"
   | "rsa-sign-pss"
+  | "rsa-verify-pkcs1-v15"
+  | "rsa-verify-pss"
   | "insert"
   | "merge"
   | "output";
