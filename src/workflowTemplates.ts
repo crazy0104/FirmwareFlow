@@ -6,6 +6,7 @@ export type WorkflowTemplateId =
   | "cmake-dll-generator"
   | "post-build"
   | "sha256-digest"
+  | "ecc256-sign"
   | "rsa-pkcs1-v15-sign"
   | "rsa-pss-sign"
   | "aes-cmac"
@@ -137,6 +138,16 @@ export const WORKFLOW_TEMPLATE_GROUPS: WorkflowTemplateGroup[] = [
         summary: "Calculate and export HMAC-SHA256 using a demonstration key.",
         sections: [
           { title: "Workflow Structure", body: ["Replace the public test key before production use."], code: "Input -> HMAC-SHA256 -> Output" },
+        ],
+      },
+      {
+        id: "ecc256-sign",
+        name: "ecc256_firmware_sign",
+        title: "ECC256 Firmware Signing",
+        summary: "Sign firmware with ECDSA prime256v1 and embed the fixed 64-byte raw signature.",
+        sections: [
+          { title: "Workflow Structure", body: ["SHA-256 is signed as big-endian r || s without automatic verification."], code: "Firmware + P-256 Private Key -> ECC256 Sign -> Embed -> Signed Firmware" },
+          { title: "Security Notice", body: ["Provide the private key at runtime; ECC private keys are not bundled with generated projects."] },
         ],
       },
       {
@@ -321,16 +332,35 @@ export function createWorkflowTemplate(templateId: WorkflowTemplateId): Workflow
     };
   }
 
-  if (templateId === "rsa-pkcs1-v15-sign" || templateId === "rsa-pss-sign") {
+  if (
+    templateId === "ecc256-sign" ||
+    templateId === "rsa-pkcs1-v15-sign" ||
+    templateId === "rsa-pss-sign"
+  ) {
+    const isEcc = templateId === "ecc256-sign";
     const isPss = templateId === "rsa-pss-sign";
+    const signKind = isEcc
+      ? "ecdsa-sign-p256"
+      : isPss
+        ? "rsa-sign-pss"
+        : "rsa-sign-pkcs1-v15";
+    const signNodeId = isEcc ? "tpl-ecc-sign" : "tpl-rsa-sign";
+    const signLabel = isEcc ? "ECC256 Sign" : isPss ? "RSA-PSS" : "RSA PKCS1 v1.5";
+    const privateKeyExample = isEcc ? "" : "examples/rsa_private.pem";
+    const signatureRegionSize = isEcc ? "64" : "512";
+    const outputExample = isEcc
+      ? "output_ecc256_signed.bin"
+      : isPss
+        ? "output_rsa_pss_signed.bin"
+        : "output_rsa_pkcs1_v15_signed.bin";
     const nodes: WorkflowNode[] = [
       templateNode("tpl-input", "input", "Input1", { x: 80, y: 110 }, {
         order: "0", output: "Input1", example: "examples/firmware.bin",
       }),
       templateNode("tpl-private-key", "input", "Private Key", { x: 80, y: 255 }, {
-        order: "1", output: "PrivateKey", loader: "variable", example: "examples/rsa_private.pem",
+        order: "1", output: "PrivateKey", loader: "variable", example: privateKeyExample,
       }),
-      templateNode("tpl-rsa-sign", isPss ? "rsa-sign-pss" : "rsa-sign-pkcs1-v15", isPss ? "RSA-PSS" : "RSA PKCS1 v1.5", { x: 340, y: 180 }, {
+      templateNode(signNodeId, signKind, signLabel, { x: 340, y: 180 }, {
         input: "Input1",
         range: "0x00000000:0x000003FF",
         key: "PrivateKey",
@@ -340,25 +370,25 @@ export function createWorkflowTemplate(templateId: WorkflowTemplateId): Workflow
         base: "Input1",
         signature: "SIGNATURE_BIN",
         address: "0x00000400",
-        size: "512",
+        size: signatureRegionSize,
         fill: "0xFF",
         output: "SIGNED_IMAGE",
       }),
       templateNode("tpl-output", "output", "Output1", { x: 860, y: 180 }, {
-        input: "SIGNED_IMAGE", order: "0", output: "Output1", example: isPss ? "output_rsa_pss_signed.bin" : "output_rsa_pkcs1_v15_signed.bin",
+        input: "SIGNED_IMAGE", order: "0", output: "Output1", example: outputExample,
       }),
     ];
     return {
       nodes,
       edges: [
-        templateEdge("tpl-input", "tpl-rsa-sign", "input"),
-        templateEdge("tpl-private-key", "tpl-rsa-sign", "key"),
+        templateEdge("tpl-input", signNodeId, "input"),
+        templateEdge("tpl-private-key", signNodeId, "key"),
         templateEdge("tpl-input", "tpl-embed-signature", "base"),
-        templateEdge("tpl-rsa-sign", "tpl-embed-signature", "signature"),
+        templateEdge(signNodeId, "tpl-embed-signature", "signature"),
         templateEdge("tpl-embed-signature", "tpl-output", "input"),
       ],
       executionMode: "one-shot",
-      selectedId: "tpl-rsa-sign",
+      selectedId: signNodeId,
     };
   }
 

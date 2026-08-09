@@ -189,6 +189,42 @@ fn write_step_block(
             )
             .ok();
         }
+        "ecdsa-sign-p256" => {
+            writeln!(
+                code,
+                "  if (!{0}_resolve_input(i_options, \"{1}\", s_previous_output, &resolved_input, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "input"))
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_prepare_output(i_options, \"{1}\", \"{2}\", &resolved_output, &owned_output, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&output_param),
+                escape_c_string(&default_output_name)
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  if (!{0}_resolve_value(i_options, \"{1}\", &resolved_key, error, sizeof(error))) {{",
+                function_prefix,
+                escape_c_string(&step_param(node, "key"))
+            )
+            .ok();
+            writeln!(code, "    goto done;").ok();
+            writeln!(code, "  }}").ok();
+            writeln!(
+                code,
+                "  status = tool_firmware_editor_ecdsa_p256_sign_raw_file(resolved_input, \"{0}\", resolved_key, resolved_output, error, sizeof(error));",
+                escape_c_string(&step_param(node, "range"))
+            )
+            .ok();
+        }
         "rsa-sign-pkcs1-v15" => {
             writeln!(
                 code,

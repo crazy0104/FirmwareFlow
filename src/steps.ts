@@ -159,6 +159,18 @@ export const STEP_DEFINITIONS: StepDefinition[] = [
     ],
   },
   {
+    kind: "ecdsa-sign-p256",
+    label: "ECC256 Sign",
+    description: "Sign a SHA256 digest with ECDSA prime256v1 and output raw r || s.",
+    defaults: { range: "0x00000000:0x0000FFFF", key: "", output: "" },
+    fields: [
+      { key: "input", label: "Input", placeholder: "blank uses previous output" },
+      { key: "range", label: "Hash Range" },
+      { key: "key", label: "P-256 Private Key" },
+      { key: "output", label: "Raw Signature Bin", placeholder: "blank creates temp output" },
+    ],
+  },
+  {
     kind: "rsa-sign-pkcs1-v15",
     label: "RSA PKCS1 v1.5",
     description: "Sign a SHA256 digest with RSASSA-PKCS1-v1_5.",

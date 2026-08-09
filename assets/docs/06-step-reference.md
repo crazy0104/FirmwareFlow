@@ -42,6 +42,7 @@ AES Key 和 IV 使用十六进制文本，不包含 `0x` 前缀。
 
 | 步骤 | 用途 | Key 参数 |
 |---|---|---|
+| ECC256 Sign | 使用 prime256v1 对 SHA256 摘要进行 ECDSA 签名，输出 64 字节 Raw `r || s` | PEM/DER 私钥路径或连接变量 |
 | RSA PKCS1 v1.5 | 对 SHA256 摘要进行 PKCS#1 v1.5 签名 | PEM 私钥路径或连接变量 |
 | RSA PSS | 对 SHA256 摘要进行 RSA-PSS 签名 | PEM 私钥路径或连接变量 |
 | RSA Verify v1.5 | 用公钥验证 PKCS#1 v1.5 签名，失败即终止运行 | PEM 公钥路径或连接变量 |
@@ -53,6 +54,8 @@ AES Key 和 IV 使用十六进制文本，不包含 `0x` 前缀。
 Verify 步骤不产生新文件：签名无效时工作流以非零状态退出，适合充当流水线或 CI 中的校验关卡。公钥支持 PEM/DER 以及 OpenSSL 文本格式。
 
 Embed Signature 只负责将签名放在保留区起始位置，不会自动验签；剩余字节使用 Fill Byte 补齐。保留区长度必须为 1–512 字节，签名长度不能超过保留区。Hash Range 应排除签名保留区，避免写回后摘要发生变化。
+
+ECC256 Sign 仅接受 prime256v1（secp256r1 / NIST P-256）私钥。`r` 和 `s` 均按 32 字节大端整数输出，不包含 ASN.1 DER 结构。
 
 ## 常见数据流
 
@@ -77,6 +80,8 @@ Firmware Input ─┬─ RSA Sign ── Signature ─┐
 Private Key ────┘                         ├─ Embed Signature ── Signed Firmware
 Firmware Input ───────────────────────────┘
 ```
+
+ECC256 使用相同的数据流，但签名步骤固定输出 64 字节 Raw `r || s`，模板中的签名保留区也固定为 64 字节。
 
 ### AES 加密
 

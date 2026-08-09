@@ -13,7 +13,8 @@ use std::{collections::BTreeSet, fmt::Write};
 fn output_is_binary(kind: &str) -> bool {
     matches!(
         kind,
-        "rsa-sign-pkcs1-v15"
+        "ecdsa-sign-p256"
+            | "rsa-sign-pkcs1-v15"
             | "rsa-sign-pss"
             | "sha256-bin"
             | "aes-cmac"
@@ -280,7 +281,7 @@ fn build_one_shot_step_block(
             writeln!(code, "    current_size = signature_size;").ok();
             writeln!(code, "  }}").ok();
         }
-        "rsa-sign-pkcs1-v15" | "rsa-sign-pss" => {
+        "ecdsa-sign-p256" | "rsa-sign-pkcs1-v15" | "rsa-sign-pss" => {
             emit_resolved_step_input(
                 code,
                 function_prefix,
@@ -305,10 +306,10 @@ fn build_one_shot_step_block(
             writeln!(
                 code,
                 "  status = {0}(current_image, \"{1}\", resolved_key, signature_buffer, sizeof(signature_buffer), &signature_size, error, sizeof(error));",
-                if node.kind == "rsa-sign-pss" {
-                    "tool_firmware_editor_image_rsa_sign_pss"
-                } else {
-                    "tool_firmware_editor_image_rsa_sign_pkcs1_v15"
+                match node.kind.as_str() {
+                    "ecdsa-sign-p256" => "tool_firmware_editor_image_ecdsa_p256_sign_raw",
+                    "rsa-sign-pss" => "tool_firmware_editor_image_rsa_sign_pss",
+                    _ => "tool_firmware_editor_image_rsa_sign_pkcs1_v15",
                 },
                 escape_c_string(&step_param(node, "range"))
             ).ok();

@@ -138,8 +138,8 @@ pub fn collect_placeholders(workflow: &Workflow) -> BTreeSet<String> {
 
 pub(crate) fn file_extension_for_kind(kind: &str) -> &'static str {
     match kind {
-        "sha256-bin" | "rsa-sign-pkcs1-v15" | "rsa-sign-pss" | "aes-cmac" | "hmac-sha256"
-        | "aes-ctr" | "aes-cbc" | "aes-ecb" => "bin",
+        "sha256-bin" | "ecdsa-sign-p256" | "rsa-sign-pkcs1-v15" | "rsa-sign-pss" | "aes-cmac"
+        | "hmac-sha256" | "aes-ctr" | "aes-cbc" | "aes-ecb" => "bin",
         _ => "hex",
     }
 }

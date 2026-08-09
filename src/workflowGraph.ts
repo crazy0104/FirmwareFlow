@@ -31,6 +31,7 @@ export const INPUT_FIELDS_BY_KIND: Partial<Record<StepKind, string[]>> = {
   "aes-ctr": ["input"],
   "aes-cbc": ["input"],
   "aes-ecb": ["input"],
+  "ecdsa-sign-p256": ["input", "key"],
   "rsa-sign-pkcs1-v15": ["input", "key"],
   "rsa-sign-pss": ["input", "key"],
   "rsa-verify-pkcs1-v15": ["input", "key", "signature"],

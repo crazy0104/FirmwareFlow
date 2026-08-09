@@ -75,7 +75,7 @@ Installer packaging is available through `npm run tauri:bundle` when the local W
 - Use `Share Copy` to export an `.ffc` file without local absolute paths or literal keys.
 - Save or load `.ffc` project files from the toolbar. The file content remains JSON.
 
-The current step library includes fill, crc, delete, sha256, sha256-bin, RSA PKCS#1 v1.5 signing, RSA-PSS signing, RSA PKCS#1 v1.5 verification, RSA-PSS verification, signature embedding, AES-CMAC, HMAC-SHA256, AES-CTR, AES-CBC, AES-ECB, insert, and merge.
+The current step library includes fill, crc, delete, sha256, sha256-bin, ECC256 signing, RSA PKCS#1 v1.5 signing, RSA-PSS signing, RSA PKCS#1 v1.5 verification, RSA-PSS verification, signature embedding, AES-CMAC, HMAC-SHA256, AES-CTR, AES-CBC, AES-ECB, insert, and merge.
 
 Crypto step notes:
 
@@ -83,4 +83,5 @@ Crypto step notes:
 - AES-CTR consumes raw binary bytes and produces raw binary bytes.
 - AES-CBC and AES-ECB consume block-aligned binary bytes and use no padding.
 - AES keys and AES-CTR IV use hex text; AES keys must be 16, 24, or 32 bytes and AES-CTR IV must be 16 bytes.
+- ECC256 Sign uses prime256v1 with SHA-256 and outputs a fixed 64-byte big-endian raw `r || s` signature.
 - Embed Signature writes signature bytes at the start of a reserved image region and pads the remaining region with the configured fill byte; it does not verify the signature automatically.

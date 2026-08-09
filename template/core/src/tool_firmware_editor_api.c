@@ -881,6 +881,72 @@ int tool_firmware_editor_image_sha256(
 }
 
 /**
+ * @brief Signs an image hash range using ECDSA P-256 and SHA-256.
+ * @param[in] image Source image.
+ * @param[in] hash_range Inclusive address range for SHA256.
+ * @param[in] private_key prime256v1 private key file path.
+ * @param[out] output Destination buffer for the raw r || s signature.
+ * @param[in] output_size Capacity of the output buffer.
+ * @param[out] actual_size Number of signature bytes written.
+ * @param[out] error Target error buffer.
+ * @param[in] error_size Error buffer size.
+ * @return 0 on success; non-zero on failure.
+ */
+static int api_ecdsa_p256_sign_raw(const Image *image,
+                                   const char *hash_range,
+                                   const char *private_key, uint8_t *output,
+                                   size_t output_size, size_t *actual_size,
+                                   char *error, size_t error_size) {
+  SHA256_HASH digest;
+  uint32_t signature_length = ECDSA_P256_RAW_SIGNATURE_SIZE;
+  uint32_t range_start = 0U;
+  uint32_t range_end = 0U;
+
+  if ((image == NULL) || (private_key == NULL) || (output == NULL) ||
+      (actual_size == NULL)) {
+    api_set_error(error, error_size,
+                  "ECC256 signature arguments are invalid.");
+    return 1;
+  }
+  if (output_size < ECDSA_P256_RAW_SIGNATURE_SIZE) {
+    api_set_error(error, error_size,
+                  "ECC256 signature output buffer is too small.");
+    return 1;
+  }
+  if (!api_parse_range(hash_range, &range_start, &range_end)) {
+    api_set_error(error, error_size, "ECC256 signature range is invalid.");
+    return 1;
+  }
+  if (!crypto_sha256_image_range(image, range_start, range_end, 0xFFU,
+                                 &digest, error, error_size)) {
+    return 1;
+  }
+  if (!Crypto_Ecdsa_P256_SignRaw(output, &signature_length, digest.bytes,
+                                  sizeof(digest.bytes), private_key)) {
+    api_set_error(error, error_size,
+                  "ECC256 signature generation failed; expected a "
+                  "prime256v1 PEM or DER private key.");
+    return 1;
+  }
+
+  *actual_size = (size_t)signature_length;
+  return 0;
+}
+
+int tool_firmware_editor_image_ecdsa_p256_sign_raw(
+    const ToolFirmwareEditorImage *image, const char *hash_range,
+    const char *private_key, uint8_t *output, size_t output_size,
+    size_t *actual_size, char *error, size_t error_size) {
+  if (image == NULL) {
+    api_set_error(error, error_size, "Image handle is invalid.");
+    return 1;
+  }
+  return api_ecdsa_p256_sign_raw(&image->image, hash_range, private_key,
+                                  output, output_size, actual_size, error,
+                                  error_size);
+}
+
+/**
  * @brief Signs an image hash range using RSASSA-PKCS1-v1_5 or RSASSA-PSS.
  * @param[in] image Source image handle.
  * @param[in] hash_range Inclusive address range for SHA256.
@@ -1453,6 +1519,35 @@ int tool_firmware_editor_rsa_file(ToolFirmwareEditorRsaOperation operation,
   }
   status = api_save_binary(output_bytes, output_length, output_bin, error,
                            error_size);
+
+done:
+  image_free(&image);
+  return status;
+}
+
+int tool_firmware_editor_ecdsa_p256_sign_raw_file(
+    const char *file, const char *hash_range, const char *private_key,
+    const char *output_bin, char *error, size_t error_size) {
+  Image image;
+  InputSpec input;
+  uint8_t signature[ECDSA_P256_RAW_SIGNATURE_SIZE];
+  size_t signature_length = 0U;
+  int status = 1;
+
+  (void)image_init(&image);
+  if (!api_prepare_input(file, NULL, &input, error, error_size)) {
+    api_set_error(error, error_size,
+                  "ECC256 signature file arguments are invalid.");
+    goto done;
+  }
+  if (!image_load_file(&input, &image, error, error_size) ||
+      (api_ecdsa_p256_sign_raw(
+           &image, hash_range, private_key, signature, sizeof(signature),
+           &signature_length, error, error_size) != 0)) {
+    goto done;
+  }
+  status = api_save_binary(signature, (uint32_t)signature_length, output_bin,
+                           error, error_size);
 
 done:
   image_free(&image);

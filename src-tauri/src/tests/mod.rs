@@ -39,7 +39,13 @@ fn workflow_edge(source: &str, target: &str) -> WorkflowEdge {
     }
 }
 
-fn rsa_sign_embed_workflow(sign_kind: &str, sign_label: &str, output_example: &str) -> Workflow {
+fn sign_embed_workflow(
+    sign_kind: &str,
+    sign_label: &str,
+    private_key_example: &str,
+    signature_region_size: &str,
+    output_example: &str,
+) -> Workflow {
     Workflow {
         version: 1,
         settings: WorkflowSettings {
@@ -66,7 +72,7 @@ fn rsa_sign_embed_workflow(sign_kind: &str, sign_label: &str, output_example: &s
                     ("order", "1"),
                     ("output", "PrivateKey"),
                     ("loader", "variable"),
-                    ("example", "examples/rsa_private.pem"),
+                    ("example", private_key_example),
                 ],
             ),
             workflow_node(
@@ -88,7 +94,7 @@ fn rsa_sign_embed_workflow(sign_kind: &str, sign_label: &str, output_example: &s
                     ("base", "Input1"),
                     ("signature", "SIGNATURE_BIN"),
                     ("address", "0x0400"),
-                    ("size", "512"),
+                    ("size", signature_region_size),
                     ("fill", "0xFF"),
                     ("output", "SIGNED_IMAGE"),
                 ],
@@ -279,14 +285,32 @@ fn offline_toolchain_generates_representative_projects() {
             },
         ),
         (
+            "E2EEcc256",
+            sign_embed_workflow(
+                "ecdsa-sign-p256",
+                "ECC256 Sign",
+                "",
+                "64",
+                "output_ecc256_signed.bin",
+            ),
+        ),
+        (
             "E2ERsaPss",
-            rsa_sign_embed_workflow("rsa-sign-pss", "RSA-PSS", "output_rsa_pss_signed.bin"),
+            sign_embed_workflow(
+                "rsa-sign-pss",
+                "RSA-PSS",
+                "examples/rsa_private.pem",
+                "512",
+                "output_rsa_pss_signed.bin",
+            ),
         ),
         (
             "E2ERsaPkcs1",
-            rsa_sign_embed_workflow(
+            sign_embed_workflow(
                 "rsa-sign-pkcs1-v15",
                 "RSA PKCS1 v1.5",
+                "examples/rsa_private.pem",
+                "512",
                 "output_rsa_pkcs1_v15_signed.bin",
             ),
         ),
@@ -373,6 +397,25 @@ fn offline_toolchain_generates_representative_projects() {
                 .unwrap_or_else(|error| panic!("{project_name} output read failed: {error}"));
             assert_eq!(signed_bytes.len(), 1536);
             assert!(signed_bytes[1280..].iter().all(|byte| *byte == 0xFFu8));
+        } else if project_name == "E2EEcc256" {
+            if let Ok(private_key) = env::var("TFE_E2E_ECC_PRIVATE_KEY") {
+                let signed_firmware = project_root.join("e2e_signed.bin");
+                let status = Command::new(project_root.join(format!("{project_name}.exe")))
+                    .args([
+                        project_root.join("examples/firmware.bin"),
+                        PathBuf::from(private_key),
+                        signed_firmware.clone(),
+                    ])
+                    .status()
+                    .unwrap_or_else(|error| panic!("{project_name} execution failed: {error}"));
+                assert!(status.success(), "{project_name} returned {status}");
+
+                let signed_bytes = std::fs::read(&signed_firmware)
+                    .unwrap_or_else(|error| panic!("{project_name} output read failed: {error}"));
+                assert_eq!(signed_bytes.len(), 1088);
+                assert!(signed_bytes[1024..1056].iter().any(|byte| *byte != 0u8));
+                assert!(signed_bytes[1056..1088].iter().any(|byte| *byte != 0u8));
+            }
         }
     }
 
@@ -992,6 +1035,40 @@ fn one_shot_generation_supports_rsa_verify_steps_as_image_passthrough() {
         "verifyoneshot_remember_image_artifact(&runtime, source_artifact, resolved_output"
     ));
     assert!(main_c.contains("runtime.previous_output = resolved_input;"));
+}
+
+#[test]
+fn generation_supports_ecdsa_p256_raw_sign_step() {
+    let mut workflow = Workflow {
+        version: 1,
+        settings: WorkflowSettings::default(),
+        nodes: vec![workflow_node(
+            "ecc-sign",
+            "ecdsa-sign-p256",
+            "ECC256 Sign",
+            &[
+                ("input", "firmware.bin"),
+                ("range", "0x0:0x3FF"),
+                ("key", "ecc256_private.pem"),
+                ("output", "firmware.sig.bin"),
+            ],
+        )],
+        edges: Vec::new(),
+    };
+
+    let single_step =
+        build_single_step_main_c(&workflow, "EccSingleStep", &BTreeSet::new()).expect("main.c");
+    assert!(single_step.contains(
+        "tool_firmware_editor_ecdsa_p256_sign_raw_file(resolved_input, \"0x0:0x3FF\", resolved_key, resolved_output, error, sizeof(error))"
+    ));
+
+    workflow.settings.execution_mode = "one-shot".to_string();
+    let one_shot =
+        build_one_shot_main_c(&workflow, "EccOneShot", &BTreeSet::new()).expect("main.c");
+    assert!(one_shot.contains(
+        "tool_firmware_editor_image_ecdsa_p256_sign_raw(current_image, \"0x0:0x3FF\", resolved_key, signature_buffer"
+    ));
+    assert!(one_shot.contains("ecconeshot_remember_binary_artifact"));
 }
 
 #[test]

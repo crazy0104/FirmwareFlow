@@ -10,6 +10,7 @@ export type StepKind =
   | "aes-ctr"
   | "aes-cbc"
   | "aes-ecb"
+  | "ecdsa-sign-p256"
   | "rsa-sign-pkcs1-v15"
   | "rsa-sign-pss"
   | "rsa-verify-pkcs1-v15"

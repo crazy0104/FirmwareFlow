@@ -186,6 +186,25 @@ TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_sha256(
     size_t error_size);
 
 /**
+ * @brief Signs an in-memory image range with ECDSA P-256 and SHA-256.
+ * @details Produces a fixed 64-byte big-endian raw signature in r || s format.
+ * @param[in] image Source image handle.
+ * @param[in] hash_range Inclusive address range used for SHA256 calculation.
+ * @param[in] private_key prime256v1 private key file path in PEM or DER format.
+ * @param[out] output Signature output buffer.
+ * @param[in] output_size Size of the signature output buffer in bytes.
+ * @param[out] actual_size Number of signature bytes written; always 64 on
+ * success.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 on success; non-zero on failure.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_image_ecdsa_p256_sign_raw(
+    const ToolFirmwareEditorImage *image, const char *hash_range,
+    const char *private_key, uint8_t *output, size_t output_size,
+    size_t *actual_size, char *error, size_t error_size);
+
+/**
  * @brief Signs an in-memory image range with RSASSA-PKCS1-v1_5.
  * @details Calculates SHA256 over a range and signs the digest with an RSA
  * private key.
@@ -578,6 +597,21 @@ tool_firmware_editor_rsa_file(ToolFirmwareEditorRsaOperation operation,
                               const char *file, const char *range,
                               const char *key, const char *output_bin,
                               char *error, size_t error_size);
+
+/**
+ * @brief Signs a file range with ECDSA P-256 and SHA-256.
+ * @details Writes a fixed 64-byte big-endian raw signature in r || s format.
+ * @param[in] file Input firmware file path.
+ * @param[in] hash_range Inclusive address range used for SHA256 calculation.
+ * @param[in] private_key prime256v1 private key file path in PEM or DER format.
+ * @param[in] output_bin Binary signature output file path.
+ * @param[out] error Error buffer that receives a failure message.
+ * @param[in] error_size Size of the error buffer in bytes.
+ * @return 0 on success; non-zero on failure.
+ */
+TOOL_FIRMWARE_EDITOR_API int tool_firmware_editor_ecdsa_p256_sign_raw_file(
+    const char *file, const char *hash_range, const char *private_key,
+    const char *output_bin, char *error, size_t error_size);
 
 /**
  * @brief Signs a file range with RSASSA-PKCS1-v1_5.

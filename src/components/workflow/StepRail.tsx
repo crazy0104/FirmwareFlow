@@ -15,6 +15,7 @@ const STEP_GROUPS: Array<{
     id: "security",
     title: "Security",
     kinds: [
+      "ecdsa-sign-p256",
       "rsa-sign-pkcs1-v15",
       "rsa-sign-pss",
       "rsa-verify-pkcs1-v15",

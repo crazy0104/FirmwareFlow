@@ -79,7 +79,11 @@ function getNodeSummary(data: StepData): string[] {
   if (data.kind === "insert") {
     return [params.base ? "base set" : "base pending", params.insert ? "insert set" : "insert pending"];
   }
-  if (data.kind === "rsa-sign-pkcs1-v15" || data.kind === "rsa-sign-pss") {
+  if (
+    data.kind === "ecdsa-sign-p256" ||
+    data.kind === "rsa-sign-pkcs1-v15" ||
+    data.kind === "rsa-sign-pss"
+  ) {
     return [params.key ? "key set" : "key missing", params.range ? `range ${params.range}` : "range pending"];
   }
   if (data.kind === "rsa-verify-pkcs1-v15" || data.kind === "rsa-verify-pss") {

@@ -42,6 +42,7 @@ AES Key and IV use hexadecimal text without the `0x` prefix.
 
 | Step | Purpose | Key Parameter |
 |---|---|---|
+| ECC256 Sign | ECDSA prime256v1 signature over SHA256 with 64-byte raw `r || s` output | PEM/DER private key path or connection variable |
 | RSA PKCS1 v1.5 | PKCS#1 v1.5 signature over SHA256 digest | PEM private key path or connection variable |
 | RSA PSS | RSA-PSS signature over SHA256 digest | PEM private key path or connection variable |
 | RSA Verify v1.5 | Verify a PKCS#1 v1.5 signature with the public key; the run fails when invalid | PEM public key path or connection variable |
@@ -53,6 +54,8 @@ It is recommended to use a separate Input node to pass the private key path, wit
 Verify steps produce no new file: an invalid signature aborts the workflow with a non-zero exit status, which makes them a natural gate in pipelines and CI. Public keys load from PEM/DER as well as OpenSSL text dumps.
 
 Embed Signature only writes the signature at the start of the reserved region and performs no automatic verification; it pads the remaining bytes with Fill Byte. The region must be 1–512 bytes and cannot be smaller than the signature. Exclude the signature region from Hash Range so embedding does not change the signed digest.
+
+ECC256 Sign only accepts prime256v1 (secp256r1 / NIST P-256) private keys. Both `r` and `s` are emitted as 32-byte big-endian integers without an ASN.1 DER wrapper.
 
 ## Common Data Flows
 
@@ -77,6 +80,8 @@ Firmware Input ─┬─ RSA Sign ── Signature ─┐
 Private Key ────┘                         ├─ Embed Signature ── Signed Firmware
 Firmware Input ───────────────────────────┘
 ```
+
+ECC256 uses the same data flow, but its signing step always emits a 64-byte raw `r || s` signature and its template reserves exactly 64 bytes.
 
 ### AES Encryption
 

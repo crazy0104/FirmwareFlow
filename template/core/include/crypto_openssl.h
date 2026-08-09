@@ -13,6 +13,8 @@ extern "C" {
 #define HMAC_SHA256_SIZE   32U
 #define AES_CTR_IV_SIZE    16U
 #define AES_BLOCK_SIZE     16U
+#define ECDSA_P256_COMPONENT_SIZE     32U
+#define ECDSA_P256_RAW_SIGNATURE_SIZE (ECDSA_P256_COMPONENT_SIZE * 2U)
 
 #define RSA_MIN_MODULUS_BITS 508U
 #define RSA_MAX_MODULUS_BITS 3072U
@@ -234,6 +236,24 @@ bool Crypto_Rsa_LoadPublicKey(const char *path, rsa_pk_t *key);
  * @return true when the key is loaded successfully, otherwise false.
  */
 bool Crypto_Rsa_LoadPrivateKey(const char *path, rsa_sk_t *key);
+
+/**
+ * @brief Signs a precomputed SHA-256 digest using ECDSA P-256.
+ * @details Loads a prime256v1 private key from PEM or DER and writes the
+ * fixed-size big-endian raw signature as r followed by s.
+ * @param[out] signature Destination raw signature buffer.
+ * @param[in,out] signature_length Buffer capacity on input and signature
+ * length on success.
+ * @param[in] msg_hash Precomputed SHA-256 digest.
+ * @param[in] hash_length Digest byte length, must be SHA256_DIGEST_SIZE.
+ * @param[in] private_key_path prime256v1 private key file path.
+ * @return true on success, otherwise false.
+ */
+bool Crypto_Ecdsa_P256_SignRaw(uint8_t *signature,
+                               uint32_t *signature_length,
+                               const uint8_t *msg_hash,
+                               uint32_t hash_length,
+                               const char *private_key_path);
 
 /**
  * @brief Calculates AES-CMAC over a byte buffer.

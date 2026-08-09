@@ -1,6 +1,7 @@
 #include "crypto_openssl.h"
 
 #include <openssl/core_names.h>
+#include <openssl/ec.h>
 #include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/macros.h>
@@ -11,6 +12,9 @@
 #include <limits.h>
 #include <stddef.h>
 #include <string.h>
+
+#define CRYPTO_OPENSSL_ECDSA_P256_DER_MAX_SIZE (72U)
+#define CRYPTO_OPENSSL_GROUP_NAME_SIZE          (32U)
 
 typedef enum
 {
@@ -844,7 +848,50 @@ static EVP_PKEY *crypto_openssl_read_key_file(const char *i_path,
   }
   BIO_free(bio);
 
+  if (key == NULL) {
+    ERR_clear_error();
+  }
+  return key;
+}
+
+static EVP_PKEY *crypto_openssl_read_rsa_key_file(const char *i_path,
+                                                  bool i_private)
+{
+  EVP_PKEY *key = crypto_openssl_read_key_file(i_path, i_private);
+
   if ((key != NULL) && (EVP_PKEY_is_a(key, "RSA") <= 0)) {
+    EVP_PKEY_free(key);
+    key = NULL;
+  }
+  if (key == NULL) {
+    ERR_clear_error();
+  }
+  return key;
+}
+
+static bool crypto_openssl_is_p256_group(const char *i_group_name)
+{
+  if (i_group_name == NULL) {
+    return false;
+  }
+  return (strcmp(i_group_name, "prime256v1") == 0) ||
+         (strcmp(i_group_name, "secp256r1") == 0) ||
+         (strcmp(i_group_name, "P-256") == 0);
+}
+
+static EVP_PKEY *crypto_openssl_read_p256_private_key(const char *i_path)
+{
+  EVP_PKEY *key = crypto_openssl_read_key_file(i_path, true);
+  char group_name[CRYPTO_OPENSSL_GROUP_NAME_SIZE];
+  size_t group_name_length = 0U;
+
+  memset(group_name, 0, sizeof(group_name));
+  if ((key == NULL) || (EVP_PKEY_is_a(key, "EC") <= 0) ||
+      (EVP_PKEY_get_utf8_string_param(
+           key, OSSL_PKEY_PARAM_GROUP_NAME, group_name, sizeof(group_name),
+           &group_name_length) <= 0) ||
+      (group_name_length == 0U) ||
+      !crypto_openssl_is_p256_group(group_name)) {
     EVP_PKEY_free(key);
     key = NULL;
   }
@@ -864,7 +911,7 @@ bool Crypto_Rsa_LoadPublicKey(const char *path, rsa_pk_t *key)
     return false;
   }
 
-  pkey = crypto_openssl_read_key_file(path, false);
+  pkey = crypto_openssl_read_rsa_key_file(path, false);
   if (pkey != NULL) {
     bits = EVP_PKEY_get_bits(pkey);
     status = (bits >= (int)RSA_MIN_MODULUS_BITS) &&
@@ -894,7 +941,7 @@ bool Crypto_Rsa_LoadPrivateKey(const char *path, rsa_sk_t *key)
     return false;
   }
 
-  pkey = crypto_openssl_read_key_file(path, true);
+  pkey = crypto_openssl_read_rsa_key_file(path, true);
   if (pkey != NULL) {
     bits = EVP_PKEY_get_bits(pkey);
     status = (bits >= (int)RSA_MIN_MODULUS_BITS) &&
@@ -924,6 +971,67 @@ bool Crypto_Rsa_LoadPrivateKey(const char *path, rsa_sk_t *key)
     }
   }
   EVP_PKEY_free(pkey);
+  if (status != true) {
+    ERR_clear_error();
+  }
+  return status;
+}
+
+bool Crypto_Ecdsa_P256_SignRaw(uint8_t *signature,
+                               uint32_t *signature_length,
+                               const uint8_t *msg_hash,
+                               uint32_t hash_length,
+                               const char *private_key_path)
+{
+  EVP_PKEY *key = NULL;
+  EVP_PKEY_CTX *context = NULL;
+  ECDSA_SIG *decoded_signature = NULL;
+  const BIGNUM *r = NULL;
+  const BIGNUM *s = NULL;
+  const unsigned char *cursor = NULL;
+  uint8_t der_signature[CRYPTO_OPENSSL_ECDSA_P256_DER_MAX_SIZE];
+  size_t der_signature_length = sizeof(der_signature);
+  bool status = false;
+
+  if ((signature == NULL) || (signature_length == NULL) ||
+      (msg_hash == NULL) || (private_key_path == NULL) ||
+      (hash_length != SHA256_DIGEST_SIZE) ||
+      (*signature_length < ECDSA_P256_RAW_SIGNATURE_SIZE)) {
+    return false;
+  }
+
+  key = crypto_openssl_read_p256_private_key(private_key_path);
+  context = (key != NULL) ? EVP_PKEY_CTX_new(key, NULL) : NULL;
+  if ((context == NULL) || (EVP_PKEY_sign_init(context) <= 0) ||
+      (EVP_PKEY_CTX_set_signature_md(context, EVP_sha256()) <= 0) ||
+      (EVP_PKEY_sign(context, der_signature, &der_signature_length, msg_hash,
+                     (size_t)hash_length) <= 0)) {
+    goto done;
+  }
+
+  cursor = der_signature;
+  decoded_signature =
+      d2i_ECDSA_SIG(NULL, &cursor, (long)der_signature_length);
+  if ((decoded_signature == NULL) ||
+      (cursor != der_signature + der_signature_length)) {
+    goto done;
+  }
+  ECDSA_SIG_get0(decoded_signature, &r, &s);
+  if (!crypto_openssl_store_bn_right_aligned(
+          r, signature, ECDSA_P256_COMPONENT_SIZE) ||
+      !crypto_openssl_store_bn_right_aligned(
+          s, signature + ECDSA_P256_COMPONENT_SIZE,
+          ECDSA_P256_COMPONENT_SIZE)) {
+    goto done;
+  }
+
+  *signature_length = ECDSA_P256_RAW_SIGNATURE_SIZE;
+  status = true;
+
+done:
+  ECDSA_SIG_free(decoded_signature);
+  EVP_PKEY_CTX_free(context);
+  EVP_PKEY_free(key);
   if (status != true) {
     ERR_clear_error();
   }
