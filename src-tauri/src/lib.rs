@@ -1,3 +1,4 @@
+mod cli;
 mod commands;
 mod execution;
 mod generate;
@@ -14,6 +15,13 @@ pub use model::{
     RuntimeOutputResult, Workflow, WorkflowEdge, WorkflowError, WorkflowExecutionResult,
     WorkflowNode, WorkflowSettings,
 };
+
+/// Checked from `main` before launching the GUI. Returns `Some(exit_code)`
+/// once a CLI subcommand has run; returns `None` for a normal no-argument
+/// launch, so the caller falls through to `run()` unchanged.
+pub fn try_run_cli() -> Option<i32> {
+    cli::maybe_run()
+}
 
 pub fn run() {
     tauri::Builder::default()

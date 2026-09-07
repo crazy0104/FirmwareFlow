@@ -406,7 +406,7 @@ pub async fn generate_project(
     .map_err(|error| WorkflowError::Message(format!("Build task failed: {error}")))?
 }
 
-fn generate_project_blocking(
+pub(crate) fn generate_project_blocking(
     app_handle: tauri::AppHandle,
     build_id: String,
     workflow: Workflow,
@@ -445,6 +445,7 @@ fn generate_project_blocking(
             &app_handle,
             toolchain_selection.as_deref(),
             custom_toolchain_paths.as_ref(),
+            &report,
         );
         report(
             22,
@@ -563,6 +564,8 @@ fn generate_project_output_with_progress(
     }
     let target_name = sanitize_target_name(trimmed_name);
     let project_root = PathBuf::from(trimmed_output_dir).join(&target_name);
+    let final_bat = project_root.join(format!("run_{}.bat", target_name));
+    let existing_bat = fs::read(&final_bat).ok();
 
     report_generate_progress(
         &mut progress_callback,
@@ -620,9 +623,11 @@ fn generate_project_output_with_progress(
     fs::write(source_root.join("CMakeLists.txt"), cmake_lists)?;
     fs::write(source_root.join("README.md"), readme)?;
 
-    let final_bat = project_root.join(format!("run_{}.bat", target_name));
     let final_workflow = project_root.join("workflow.ffc");
-    fs::write(&final_bat, run_bat)?;
+    match existing_bat {
+        Some(preserved_bat) => fs::write(&final_bat, preserved_bat)?,
+        None => fs::write(&final_bat, run_bat)?,
+    }
     fs::write(&final_workflow, serde_json::to_string_pretty(&workflow)?)?;
 
     if output_mode == GenerateOutputMode::Source {

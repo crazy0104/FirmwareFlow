@@ -3,6 +3,9 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
 };
 use tauri::Manager;
 
@@ -249,7 +252,10 @@ pub fn bundled_status(app_handle: &tauri::AppHandle) -> BundledToolchainStatus {
     }
 }
 
-fn prepare_bundled_blocking(app_handle: &tauri::AppHandle) -> Result<BuildEnvironment, String> {
+fn prepare_bundled_blocking(
+    app_handle: &tauri::AppHandle,
+    report: &dyn Fn(u8, &str, &str),
+) -> Result<BuildEnvironment, String> {
     let install_root = bundled_install_root(app_handle)?;
     if let Some(environment) = environment_from_root(&install_root, "bundled") {
         return Ok(environment);
@@ -283,7 +289,37 @@ fn prepare_bundled_blocking(app_handle: &tauri::AppHandle) -> Result<BuildEnviro
         .env("TFE_TOOLCHAIN_ARCHIVE", &archive)
         .env("TFE_TOOLCHAIN_DESTINATION", &staging_root);
     hide_console_window(&mut command);
-    let output = command.output().map_err(|error| error.to_string())?;
+
+    // Expand-Archive on a full MinGW/GCC toolchain (tens of thousands of small
+    // files) can run for minutes with no incremental output, so this step runs
+    // the command on its own thread and reports elapsed-time heartbeats back to
+    // the caller while it waits, instead of leaving the UI frozen.
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let _ = tx.send(command.output());
+    });
+
+    let started = Instant::now();
+    let output = loop {
+        match rx.recv_timeout(Duration::from_millis(700)) {
+            Ok(result) => break result.map_err(|error| error.to_string())?,
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let elapsed = started.elapsed().as_secs();
+                let progress = 12u8.saturating_add((elapsed / 5).min(8) as u8);
+                report(
+                    progress,
+                    "Preparing toolchain",
+                    &format!(
+                        "Extracting the bundled build tools ({elapsed}s elapsed). First-time setup can take several minutes."
+                    ),
+                );
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("Toolchain extraction ended unexpectedly.".to_string());
+            }
+        }
+    };
+
     if !output.status.success() {
         let _ = fs::remove_dir_all(&staging_root);
         return Err(format!(
@@ -360,13 +396,15 @@ pub fn resolve_for_build(
     app_handle: &tauri::AppHandle,
     selection: Option<&str>,
     custom_paths: Option<&CustomToolchainPaths>,
+    report: &dyn Fn(u8, &str, &str),
 ) -> BuildEnvironment {
     let environment = detect(app_handle, selection, custom_paths);
     if environment.ready {
         return environment;
     }
     if matches!(selection.unwrap_or("auto"), "bundled" | "auto") {
-        return prepare_bundled_blocking(app_handle).unwrap_or_else(|error| unavailable("", error));
+        return prepare_bundled_blocking(app_handle, report)
+            .unwrap_or_else(|error| unavailable("", error));
     }
     environment
 }
@@ -389,7 +427,7 @@ pub fn get_bundled_toolchain_status(app_handle: tauri::AppHandle) -> BundledTool
 pub async fn prepare_bundled_toolchain(
     app_handle: tauri::AppHandle,
 ) -> Result<BuildEnvironment, String> {
-    tauri::async_runtime::spawn_blocking(move || prepare_bundled_blocking(&app_handle))
+    tauri::async_runtime::spawn_blocking(move || prepare_bundled_blocking(&app_handle, &|_, _, _| {}))
         .await
         .map_err(|error| format!("Toolchain preparation task failed: {error}"))?
 }

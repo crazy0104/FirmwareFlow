@@ -28,7 +28,6 @@ $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RepoRoot  = Split-Path -Parent $ScriptDir
 $TauriDir  = Join-Path $ScriptDir "src-tauri"
 $CargoToml = Join-Path $TauriDir "Cargo.toml"
 $BundleDir = Join-Path $TauriDir "target\release\bundle"
@@ -103,7 +102,7 @@ if (!$SkipBuild) {
 # Tauri NSIS output lives under target/release/bundle/nsis/
 # Portable exe lives at target/release/<binary-name>.exe
 $nsisDir   = Join-Path $BundleDir "nsis"
-$portable  = Join-Path (Join-Path $TauriDir "target\release") "firmwareflow-desktop.exe"
+$portable  = Join-Path (Join-Path $TauriDir "target\release") "FirmwareFlow.exe"
 
 $artifacts = @()
 $installer = $null

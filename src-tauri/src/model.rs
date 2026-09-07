@@ -89,7 +89,7 @@ pub struct GeneratedProjectResult {
     pub log: String,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GenerateProgressEvent {
     pub build_id: String,
